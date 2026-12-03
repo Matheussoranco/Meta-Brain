@@ -69,7 +69,7 @@ class SparseStructure:
     def from_edges(cls, pre, post, n: int, device: torch.device | str | None = None,
                    index_dtype: torch.dtype = torch.int64,
                    edge_chunk: int = DEFAULT_EDGE_CHUNK,
-                   edge_grad_kernel: str = "auto") -> SparseStructure:
+                   edge_grad_kernel: str = "auto") -> "SparseStructure":  # noqa: UP037
         pre = np.asarray(pre, dtype=np.int64)
         post = np.asarray(post, dtype=np.int64)
         if len(pre) > 1:
@@ -92,7 +92,7 @@ class SparseStructure:
                    t_crow=to(t_crow), t_col=to(post[t_perm]), t_perm=to(t_perm, torch.long),
                    edge_chunk=edge_chunk, edge_grad_kernel=edge_grad_kernel)
 
-    def to(self, device: torch.device | str) -> SparseStructure:
+    def to(self, device: torch.device | str) -> "SparseStructure":  # noqa: UP037
         return SparseStructure(self.n, *(getattr(self, f).to(device) for f in
                                          ("pre", "post", "crow", "t_crow", "t_col", "t_perm")),
                                edge_chunk=self.edge_chunk, edge_grad_kernel=self.edge_grad_kernel)

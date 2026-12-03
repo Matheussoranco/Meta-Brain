@@ -250,7 +250,8 @@ class ConnectomeArrays:
         np.cumsum(counts, out=rowptr[1:])
         return rowptr
 
-    def replace_edges(self, pre: np.ndarray, post: np.ndarray, count: np.ndarray) -> ConnectomeArrays:
+    # Quoted on purpose: the notebooks embed this file without the __future__ import.
+    def replace_edges(self, pre: np.ndarray, post: np.ndarray, count: np.ndarray) -> "ConnectomeArrays":  # noqa: UP037
         """Copy with a different edge set (used by the shuffle controls)."""
         pre, post, count = sort_edges(pre, post, count)
         out = ConnectomeArrays(**{**self.__dict__, "pre": pre, "post": post, "count": count})
