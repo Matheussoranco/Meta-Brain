@@ -27,13 +27,13 @@ from __future__ import annotations
 import math
 import shutil
 import subprocess
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
-import torch.nn as nn
+from torch import nn
 
 from .sparse_ops import SparseStructure
 
@@ -91,8 +91,8 @@ class MarioRunner:
         self.record = False
         self.record_stride = max(1, record_stride)
         self.capture_count = 0
-        self.frames: List[np.ndarray] = []
-        self.info: Dict = {}
+        self.frames: list[np.ndarray] = []
+        self.info: dict = {}
         self.steps = self.since_progress = 0
         self.best_x = 0.0
         self.episode_reward = 0.0
@@ -109,7 +109,7 @@ class MarioRunner:
         self.capture_count = 0
         obs = _reset(self.env, seed=int(self.reset_rng.integers(0, 2**31)))
         self._capture(obs)
-        info: Dict = {}
+        info: dict = {}
         for _ in range(int(self.rng.integers(0, self.noop_max + 1))):
             obs, _, done, info = _step(self.env, 0)
             self._capture(obs)
@@ -145,7 +145,7 @@ class MarioRunner:
         self.info = info
         return obs, total, done or truncated, info
 
-    def episode_summary(self) -> Dict:
+    def episode_summary(self) -> dict:
         i = self.info
         return {"reward": round(self.episode_reward, 2), "steps": self.steps,
                 "x_pos": float(i.get("x_pos", self.best_x)), "max_x": self.best_x,
@@ -158,8 +158,8 @@ class MarioRunner:
 # --------------------------------------------------------------------------- #
 
 
-def encode_frame(frame, previous: Optional[np.ndarray] = None, size: Tuple[int, int] = (32, 32),
-                 crop_top: int = 32) -> Tuple[np.ndarray, np.ndarray]:
+def encode_frame(frame, previous: np.ndarray | None = None, size: tuple[int, int] = (32, 32),
+                 crop_top: int = 32) -> tuple[np.ndarray, np.ndarray]:
     """Grayscale playfield (HUD cropped), downsampled, plus the change since the last frame."""
     from PIL import Image
 
@@ -173,7 +173,7 @@ def encode_frame(frame, previous: Optional[np.ndarray] = None, size: Tuple[int, 
     return np.concatenate([small.ravel(), delta.ravel()]).astype(np.float32), small
 
 
-def code_dim(size: Tuple[int, int] = (32, 32)) -> int:
+def code_dim(size: tuple[int, int] = (32, 32)) -> int:
     return 2 * size[0] * size[1]
 
 
@@ -192,14 +192,14 @@ class VisualInput:
       open-loop rhythm of jumps but cannot react to what is on screen.
     """
 
-    def __init__(self, mode: str = "real", size: Tuple[int, int] = (32, 32), seed: int = 0):
+    def __init__(self, mode: str = "real", size: tuple[int, int] = (32, 32), seed: int = 0):
         if mode not in VISION_MODES:
             raise ValueError(f"vision must be one of {VISION_MODES}, got {mode!r}")
         self.mode, self.size, self.seed = mode, size, seed
         self.dim = code_dim(size)
-        self._clock: Dict[int, np.ndarray] = {}
+        self._clock: dict[int, np.ndarray] = {}
 
-    def __call__(self, obs, previous: Optional[np.ndarray], step: int) -> Tuple[np.ndarray, Optional[np.ndarray]]:
+    def __call__(self, obs, previous: np.ndarray | None, step: int) -> tuple[np.ndarray, np.ndarray | None]:
         if self.mode == "real":
             return encode_frame(obs, previous, self.size)
         if self.mode == "zero":
@@ -245,7 +245,7 @@ class ConnectomeReservoir:
         return torch.zeros(self.n, batch, device=self.device)
 
     @torch.no_grad()
-    def step(self, codes: torch.Tensor, state: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+    def step(self, codes: torch.Tensor, state: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """``codes`` is ``(B, input_dim)``, ``state`` is ``(N, B)``; returns ``(B, n_motor)`` features."""
         drive = torch.zeros_like(state)
         drive.index_add_(0, self.sensory, (codes @ self.proj).t() * self.input_gain)
@@ -276,7 +276,7 @@ class ReadoutPolicy(nn.Module):
             self.v.weight.zero_()
             self.v.bias.zero_()
 
-    def fit_normalization(self, features: torch.Tensor) -> Dict[str, float]:
+    def fit_normalization(self, features: torch.Tensor) -> dict[str, float]:
         """Standardize with warm-up statistics; near-constant neurons are scaled, not amplified."""
         std = features.std(dim=0)
         floor = 1e-2 * float(std.mean()) + 1e-6
@@ -286,7 +286,7 @@ class ReadoutPolicy(nn.Module):
                 "responsive_fraction": round(float((std > floor).float().mean()), 4),
                 "mean_feature_std": float(std.mean()), "mean_abs_activity": float(features.abs().mean())}
 
-    def forward(self, features: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+    def forward(self, features: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         # Bound standardized features so steady-state reservoir drift after a short
         # warm-up cannot explode linear logits/gradients by tens of sigma.
         z = ((features - self.mean) / self.std).clamp(-10.0, 10.0)
@@ -315,12 +315,12 @@ class BatchedRollout:
     """Steps ``B`` runners through the reservoir in lockstep, resetting finished episodes."""
 
     def __init__(self, runners: Sequence[MarioRunner], reservoir: ConnectomeReservoir,
-                 size: Tuple[int, int] = (32, 32), vision: Optional[VisualInput] = None):
+                 size: tuple[int, int] = (32, 32), vision: VisualInput | None = None):
         self.runners, self.reservoir, self.size = list(runners), reservoir, size
         self.vision = vision or VisualInput("real", size)
-        self.prev: List[Optional[np.ndarray]] = [None] * len(self.runners)
+        self.prev: list[np.ndarray | None] = [None] * len(self.runners)
         self.state = reservoir.initial_state(len(self.runners))
-        self.episodes: List[Dict] = []
+        self.episodes: list[dict] = []
         codes = [self._encode(i, r.reset()) for i, r in enumerate(self.runners)]
         self.features = self._advance(codes)
 
@@ -328,12 +328,12 @@ class BatchedRollout:
         code, self.prev[i] = self.vision(obs, self.prev[i], self.runners[i].steps)
         return code
 
-    def _advance(self, codes: List[np.ndarray]) -> torch.Tensor:
+    def _advance(self, codes: list[np.ndarray]) -> torch.Tensor:
         batch = torch.as_tensor(np.stack(codes), device=self.reservoir.device)
         features, self.state = self.reservoir.step(batch, self.state)
         return features
 
-    def step(self, actions: Sequence[int]) -> Tuple[np.ndarray, np.ndarray]:
+    def step(self, actions: Sequence[int]) -> tuple[np.ndarray, np.ndarray]:
         rewards = np.zeros(len(self.runners), np.float32)
         dones = np.zeros(len(self.runners), np.float32)
         codes = []
@@ -352,7 +352,7 @@ class BatchedRollout:
 
 @torch.no_grad()
 def warmup_normalization(rollout: BatchedRollout, policy: ReadoutPolicy, steps: int, n_actions: int,
-                         seed: int = 0) -> Dict[str, float]:
+                         seed: int = 0) -> dict[str, float]:
     """Fit the feature normalization on a random-action rollout."""
     rng = np.random.default_rng(seed)
     feats = [rollout.features]
@@ -364,13 +364,13 @@ def warmup_normalization(rollout: BatchedRollout, policy: ReadoutPolicy, steps: 
 
 
 def train_ppo(rollout: BatchedRollout, policy: ReadoutPolicy, cfg: PPOConfig,
-              log: Optional[Callable[[str], None]] = print, log_every: int = 10) -> List[Dict]:
+              log: Callable[[str], None] | None = print, log_every: int = 10) -> list[dict]:
     """PPO on the readout heads; the reservoir is frozen, so stored features are reused for every epoch."""
     device = rollout.reservoir.device
     params = list(policy.pi.parameters()) + list(policy.v.parameters())
     opt = torch.optim.Adam(params, lr=cfg.lr)
     n_envs = len(rollout.runners)
-    history: List[Dict] = []
+    history: list[dict] = []
     for update in range(cfg.updates):
         feats, acts, logps, vals = [], [], [], []
         rews = np.zeros((cfg.rollout, n_envs), np.float32)
@@ -463,7 +463,7 @@ def train_ppo(rollout: BatchedRollout, policy: ReadoutPolicy, cfg: PPOConfig,
 # --------------------------------------------------------------------------- #
 
 
-def episode_key(row: Dict) -> Tuple:
+def episode_key(row: dict) -> tuple:
     """Best episode: a clean flag first, then the furthest progress, then reward."""
     return (int(row["flag_get"] and not row["died"]), row["max_x"], row["reward"])
 
@@ -471,8 +471,8 @@ def episode_key(row: Dict) -> Tuple:
 @torch.no_grad()
 def evaluate(runner: MarioRunner, reservoir: ConnectomeReservoir, policy: ReadoutPolicy,
              episodes: int, greedy: bool = True, record: bool = True,
-             size: Tuple[int, int] = (32, 32), seed: int = 0,
-             vision: Optional[VisualInput] = None) -> Tuple[List[Dict], List[np.ndarray]]:
+             size: tuple[int, int] = (32, 32), seed: int = 0,
+             vision: VisualInput | None = None) -> tuple[list[dict], list[np.ndarray]]:
     """Run ``episodes`` episodes; returns per-episode rows and the frames of the best one."""
     vision = vision or VisualInput("real", size)
     gen = torch.Generator(device="cpu").manual_seed(seed)
@@ -496,7 +496,7 @@ def evaluate(runner: MarioRunner, reservoir: ConnectomeReservoir, policy: Readou
     return rows, best_frames
 
 
-def summarize(rows: List[Dict]) -> Dict:
+def summarize(rows: list[dict]) -> dict:
     return {"episodes": rows,
             "reward_mean": float(np.mean([r["reward"] for r in rows])),
             "max_x_mean": float(np.mean([r["max_x"] for r in rows])),
@@ -552,7 +552,7 @@ def save_video(frames: Sequence[np.ndarray], path: str | Path, fps: int = 60, sc
     return "mp4v"
 
 
-def config_dict(cfg: PPOConfig) -> Dict:
+def config_dict(cfg: PPOConfig) -> dict:
     return asdict(cfg)
 
 
@@ -566,7 +566,7 @@ class MarioSettings:
     n_envs: int = 8
     frame_skip: int = 4
     micro_steps: int = 2
-    size: Tuple[int, int] = (32, 32)
+    size: tuple[int, int] = (32, 32)
     noop_max: int = 30
     stuck_steps: int = 60
     max_steps: int = 1500
@@ -578,7 +578,7 @@ class MarioSettings:
     input_gain: float = 1.0
 
 
-def _plot_history(history: List[Dict], path: Path) -> None:
+def _plot_history(history: list[dict], path: Path) -> None:
     import matplotlib.pyplot as plt
 
     steps = [h["agent_steps"] for h in history]
@@ -608,9 +608,9 @@ def _plot_history(history: List[Dict], path: Path) -> None:
 
 def run_experiment(structure: SparseStructure, weights: torch.Tensor, sensory: Sequence[int],
                    motor: Sequence[int], env_factory: Callable[[], object], out_dir: str | Path,
-                   settings: Optional[MarioSettings] = None, ppo: Optional[PPOConfig] = None,
-                   graph_info: Optional[Dict] = None, n_actions: int = 5,
-                   log: Optional[Callable[[str], None]] = print, prefix: str = "full_brain_mario_v2") -> Dict:
+                   settings: MarioSettings | None = None, ppo: PPOConfig | None = None,
+                   graph_info: dict | None = None, n_actions: int = 5,
+                   log: Callable[[str], None] | None = print, prefix: str = "full_brain_mario_v2") -> dict:
     """Pre-training evaluation, PPO on the readout, post-training evaluation and all artifacts."""
     import json
     import time
@@ -704,8 +704,8 @@ def run_experiment(structure: SparseStructure, weights: torch.Tensor, sensory: S
     return results
 
 
-def compare_vision_conditions(results: Dict[str, Dict], out_dir: str | Path,
-                              name: str = "mario_vision_controls") -> Dict:
+def compare_vision_conditions(results: dict[str, dict], out_dir: str | Path,
+                              name: str = "mario_vision_controls") -> dict:
     """Table, plot and JSON comparing runs that differ only in ``settings.vision``.
 
     Reads ``post_eval`` (greedy), ``post_eval_sampled`` and ``history`` from

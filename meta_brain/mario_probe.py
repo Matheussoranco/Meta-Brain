@@ -30,7 +30,7 @@ control are what separate seeing from counting.
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 import numpy as np
 import torch
@@ -45,7 +45,7 @@ MAX_DX = 256.0  # one screen ahead
 NEAR_DX = 96.0
 
 
-def smb_labels(env, pipes: Sequence[int] = PIPES_1_1) -> Dict[str, float]:
+def smb_labels(env, pipes: Sequence[int] = PIPES_1_1) -> dict[str, float]:
     """Mario x, nearest Goomba ahead and next pipe, from Super Mario Bros RAM.
 
     RAM map (NES SMB): Mario x = 0x6D page * 256 + 0x86; enemy slots 0-4 have
@@ -92,7 +92,7 @@ class ScriptedWalker:
 def collect_probe_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir, episodes: int = 30,
                           size=(32, 32), seed: int = 0, jump_prob: float = 0.2,
                           right: int = 1, jump: int = 2,
-                          layers: Optional[Dict[str, np.ndarray]] = None) -> Dict[str, np.ndarray]:
+                          layers: dict[str, np.ndarray] | None = None) -> dict[str, np.ndarray]:
     """Scripted run through the level; returns features and RAM labels per agent step.
 
     ``layers`` maps a name to neuron indices (see :func:`layer_indices`); their
@@ -102,7 +102,7 @@ def collect_probe_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir, e
     real, clock = VisualInput("real", size, seed), VisualInput("clock", size, seed)
     layer_idx = {name: torch.as_tensor(np.asarray(idx), dtype=torch.long, device=reservoir.device)
                  for name, idx in (layers or {}).items()}
-    cols: Dict[str, List] = {k: [] for k in ("motor_real", "motor_clock", "visual_code", "step", "episode",
+    cols: dict[str, list] = {k: [] for k in ("motor_real", "motor_clock", "visual_code", "step", "episode",
                                              "mario_x", "goomba_dx", "goomba_near", "pipe_dx")}
     for name in layer_idx:
         cols[f"layer:{name}:real"], cols[f"layer:{name}:clock"] = [], []
@@ -151,7 +151,7 @@ def _auc(scores: np.ndarray, labels: np.ndarray) -> float:
 
 
 def ridge_cv(X: np.ndarray, y: np.ndarray, groups: np.ndarray, binary: bool = False,
-             lambdas: Sequence[float] = (1e-2, 1e-1, 1, 10, 100, 1000), folds: int = 5) -> Dict[str, float]:
+             lambdas: Sequence[float] = (1e-2, 1e-1, 1, 10, 100, 1000), folds: int = 5) -> dict[str, float]:
     """Ridge regression with group (episode) K-fold; returns the best out-of-fold score over ``lambdas``.
 
     The score is R^2 for continuous targets and ROC AUC for binary ones. The same
@@ -191,7 +191,7 @@ def ridge_cv(X: np.ndarray, y: np.ndarray, groups: np.ndarray, binary: bool = Fa
         if np.isfinite(score) and score > best["score"]:
             best = {"score": float(score), "lambda": lam}
     best["metric"] = "auc" if binary else "r2"
-    best["n"] = int(len(y))
+    best["n"] = len(y)
     return best
 
 
@@ -199,12 +199,12 @@ TARGETS = {"goomba_dx": False, "goomba_near": True, "pipe_dx": False, "mario_x":
 FEATURE_SETS = ("visual_code", "motor_real", "motor_clock", "time")
 
 
-def run_probe(data: Dict[str, np.ndarray], targets: Optional[Dict[str, bool]] = None) -> Dict:
+def run_probe(data: dict[str, np.ndarray], targets: dict[str, bool] | None = None) -> dict:
     """Decode every target from every feature set; ``goomba_dx`` uses only steps with a Goomba ahead."""
     targets = targets or TARGETS
     features = {name: data[name] for name in FEATURE_SETS if name != "time"}
     features["time"] = time_features(data["step"])
-    table: Dict[str, Dict[str, Dict]] = {}
+    table: dict[str, dict[str, dict]] = {}
     for target, binary in targets.items():
         y = data[target]
         mask = np.isfinite(y)
@@ -216,8 +216,8 @@ def run_probe(data: Dict[str, np.ndarray], targets: Optional[Dict[str, bool]] = 
     gains = {t: round(r["motor_real"]["score"] - r["motor_clock"]["score"], 4)
              for t, r in table.items() if np.isfinite(r["motor_real"]["score"])}
     return {
-        "samples": int(len(data["step"])),
-        "episodes": int(len(np.unique(data["episode"]))),
+        "samples": len(data["step"]),
+        "episodes": len(np.unique(data["episode"])),
         "goomba_visible_fraction": round(float(np.isfinite(data["goomba_dx"]).mean()), 4),
         "max_mario_x": float(np.nanmax(data["mario_x"])),
         "scores": {t: {name: round(v["score"], 4) for name, v in r.items()} for t, r in table.items()},
@@ -226,7 +226,7 @@ def run_probe(data: Dict[str, np.ndarray], targets: Optional[Dict[str, bool]] = 
     }
 
 
-def plot_probe(result: Dict, path) -> None:
+def plot_probe(result: dict, path) -> None:
     import matplotlib.pyplot as plt
 
     targets = list(result["scores"])
@@ -255,7 +255,7 @@ VISUAL_PATHWAY = ("ol_sensory", "ol_intrinsic", "visual_projection", "cb_intrins
 
 
 def layer_indices(graph, names: Sequence[str] = VISUAL_PATHWAY, max_per_layer: int = 2000,
-                  seed: int = 0) -> Dict[str, np.ndarray]:
+                  seed: int = 0) -> dict[str, np.ndarray]:
     """Neuron indices per superclass, randomly subsampled to at most ``max_per_layer``.
 
     Subsampling keeps every layer's probe the same size as the motor probe
@@ -273,8 +273,8 @@ def layer_indices(graph, names: Sequence[str] = VISUAL_PATHWAY, max_per_layer: i
     return out
 
 
-def run_layer_probe(data: Dict[str, np.ndarray], targets: Optional[Dict[str, bool]] = None,
-                    layer_sizes: Optional[Dict[str, int]] = None) -> Dict:
+def run_layer_probe(data: dict[str, np.ndarray], targets: dict[str, bool] | None = None,
+                    layer_sizes: dict[str, int] | None = None) -> dict:
     """Decode each target from each recorded layer, with real input and with the blind clock.
 
     Layers appear in the order they were recorded (the visual pathway order).
@@ -304,7 +304,7 @@ def run_layer_probe(data: Dict[str, np.ndarray], targets: Optional[Dict[str, boo
     return {"layers": rows, "targets": {t: ("auc" if b else "r2") for t, b in targets.items()}}
 
 
-def plot_layer_probe(result: Dict, path, ceiling: Optional[Dict[str, float]] = None) -> None:
+def plot_layer_probe(result: dict, path, ceiling: dict[str, float] | None = None) -> None:
     """Real vs blind decoding along the pathway, one panel per target."""
     import matplotlib.pyplot as plt
 
@@ -337,19 +337,19 @@ def plot_layer_probe(result: Dict, path, ceiling: Optional[Dict[str, float]] = N
 # --------------------------------------------------------------------------- #
 
 def sweep_configs(gains: Sequence[float] = (0.5, 0.9, 1.2, 1.6),
-                  input_gains: Sequence[float] = (1.0, 4.0)) -> List[Tuple[float, float]]:
+                  input_gains: Sequence[float] = (1.0, 4.0)) -> list[tuple[float, float]]:
     return [(float(g), float(ig)) for ig in input_gains for g in gains]
 
 
-def config_name(config: Tuple[float, float]) -> str:
+def config_name(config: tuple[float, float]) -> str:
     return f"gain={config[0]:g},input={config[1]:g}"
 
 
 @torch.no_grad()
 def collect_sweep_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir,
-                          configs: Sequence[Tuple[float, float]], layers: Dict[str, np.ndarray],
+                          configs: Sequence[tuple[float, float]], layers: dict[str, np.ndarray],
                           episodes: int = 30, size=(32, 32), seed: int = 0, jump_prob: float = 0.2,
-                          right: int = 1, jump: int = 2, saturation: float = 0.9) -> Dict:
+                          right: int = 1, jump: int = 2, saturation: float = 0.9) -> dict:
     """One scripted run, many reservoirs: every ``(gain, input_gain)`` config sees the same frames.
 
     Each config gets two batch columns (real screen, blind clock); ``gain`` and
@@ -364,7 +364,7 @@ def collect_sweep_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir,
     gains = torch.tensor([c[0] for c in configs for _ in (0, 1)], device=dev)
     input_gains = torch.tensor([c[1] for c in configs for _ in (0, 1)], device=dev)
     layer_idx = {name: torch.as_tensor(np.asarray(idx), dtype=torch.long, device=dev) for name, idx in layers.items()}
-    cols: Dict[str, List] = {k: [] for k in ("step", "episode", "mario_x", "goomba_dx", "goomba_near", "pipe_dx")}
+    cols: dict[str, list] = {k: [] for k in ("step", "episode", "mario_x", "goomba_dx", "goomba_near", "pipe_dx")}
     for k in range(len(configs)):
         for name in layer_idx:
             cols[f"cfg{k}:layer:{name}:real"], cols[f"cfg{k}:layer:{name}:clock"] = [], []
@@ -407,7 +407,7 @@ def collect_sweep_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir,
     return data
 
 
-def run_sweep_probe(data: Dict, target: str = "goomba_dx", binary: bool = False) -> Dict:
+def run_sweep_probe(data: dict, target: str = "goomba_dx", binary: bool = False) -> dict:
     """Real-minus-clock decoding of ``target`` for every config and layer."""
     names = [k.split(":")[2] for k in data if k.startswith("cfg0:layer:") and k.endswith(":real")]
     y = data[target]
@@ -434,7 +434,7 @@ def run_sweep_probe(data: Dict, target: str = "goomba_dx", binary: bool = False)
             "samples": int(mask.sum())}
 
 
-def plot_sweep_probe(result: Dict, path) -> None:
+def plot_sweep_probe(result: dict, path) -> None:
     """Signal (real minus clock) along the pathway, one line per config; plus saturation."""
     import matplotlib.pyplot as plt
 

@@ -68,3 +68,6 @@ dmypy.json
 # Environment
 .env
 .env.local
+
+# Local scan reports and other generated files
+bandit_report*.json

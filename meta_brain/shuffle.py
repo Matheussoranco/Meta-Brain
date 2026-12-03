@@ -23,7 +23,6 @@ cannot be repaired within ``max_rounds`` is dropped (self-loops) or merged
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Tuple
 
 import numpy as np
 
@@ -46,7 +45,7 @@ class ShuffleReport:
         return self.residual_self_loops_dropped == 0 and self.residual_duplicates_merged == 0
 
 
-Edges = Tuple[np.ndarray, np.ndarray, np.ndarray]
+Edges = tuple[np.ndarray, np.ndarray, np.ndarray]
 
 
 def _bad_edges(pre: np.ndarray, post: np.ndarray, n: int) -> np.ndarray:
@@ -59,7 +58,7 @@ def _bad_edges(pre: np.ndarray, post: np.ndarray, n: int) -> np.ndarray:
 
 
 def _repair(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
-            rng: np.random.Generator, max_rounds: int) -> Tuple[np.ndarray, int]:
+            rng: np.random.Generator, max_rounds: int) -> tuple[np.ndarray, int]:
     """Swap the postsynaptic endpoint of bad edges with random edges of the same group.
 
     A swap between two edges of the same group preserves every per-group in-
@@ -119,7 +118,7 @@ def _repair(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
 
 
 def _finish(method: str, pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: int,
-            rounds: int) -> Tuple[Edges, ShuffleReport]:
+            rounds: int) -> tuple[Edges, ShuffleReport]:
     loops = pre == post
     pre, post, count = pre[~loops], post[~loops], count[~loops]
     edges_before = len(pre)
@@ -130,8 +129,8 @@ def _finish(method: str, pre: np.ndarray, post: np.ndarray, count: np.ndarray, n
 
 
 def degree_preserving_shuffle(pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: int,
-                              seed: Optional[int] = None, max_rounds: int = 100
-                              ) -> Tuple[Edges, ShuffleReport]:
+                              seed: int | None = None, max_rounds: int = 100
+                              ) -> tuple[Edges, ShuffleReport]:
     rng = np.random.default_rng(seed)
     group = np.zeros(len(pre), dtype=np.int64)
     new_post = rng.permutation(post)
@@ -140,7 +139,7 @@ def degree_preserving_shuffle(pre: np.ndarray, post: np.ndarray, count: np.ndarr
 
 
 def _swap_sweeps(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
-                 rng: np.random.Generator, sweeps: int) -> Tuple[np.ndarray, int]:
+                 rng: np.random.Generator, sweeps: int) -> tuple[np.ndarray, int]:
     """Edge-swap rewiring: exchange postsynaptic endpoints of random edge pairs in the same group.
 
     Each sweep pairs every edge with a random partner of its group and accepts
@@ -183,8 +182,8 @@ def _swap_sweeps(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
 
 
 def type_preserving_shuffle(pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: int,
-                            cell_type: np.ndarray, seed: Optional[int] = None,
-                            sweeps: int = 10) -> Tuple[Edges, ShuffleReport]:
+                            cell_type: np.ndarray, seed: int | None = None,
+                            sweeps: int = 10) -> tuple[Edges, ShuffleReport]:
     """Rewire within ``(pre_type, post_type)`` blocks by repeated edge swaps.
 
     Permute-then-repair does not scale here: the real connectome has millions
@@ -202,8 +201,8 @@ def type_preserving_shuffle(pre: np.ndarray, post: np.ndarray, count: np.ndarray
     return edges, report
 
 
-def random_sparse_graph(n: int, e: int, count: np.ndarray, seed: Optional[int] = None,
-                        max_rounds: int = 100) -> Tuple[Edges, ShuffleReport]:
+def random_sparse_graph(n: int, e: int, count: np.ndarray, seed: int | None = None,
+                        max_rounds: int = 100) -> tuple[Edges, ShuffleReport]:
     """Uniform random directed graph with ``e`` edges and a permuted weight multiset."""
     rng = np.random.default_rng(seed)
     pre = rng.integers(0, n, e, dtype=np.int64)
@@ -220,15 +219,15 @@ def random_sparse_graph(n: int, e: int, count: np.ndarray, seed: Optional[int] =
     return _finish("random_sparse", pre.astype(np.int32), post.astype(np.int32), w, n, rounds)
 
 
-def in_out_degrees(pre: np.ndarray, post: np.ndarray, n: int) -> Tuple[np.ndarray, np.ndarray]:
+def in_out_degrees(pre: np.ndarray, post: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
     return np.bincount(post, minlength=n), np.bincount(pre, minlength=n)
 
 
 __all__ = [
     "ShuffleReport",
     "degree_preserving_shuffle",
-    "type_preserving_shuffle",
-    "random_sparse_graph",
     "in_out_degrees",
+    "random_sparse_graph",
     "sort_edges",
+    "type_preserving_shuffle",
 ]
