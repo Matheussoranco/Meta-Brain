@@ -11,7 +11,7 @@ from __future__ import annotations
 import gc
 import sys
 import time
-from typing import Callable, Dict, Optional
+from collections.abc import Callable
 
 import numpy as np
 import torch
@@ -22,7 +22,7 @@ from .graph import merge_duplicates
 from .sparse_ops import SparseStructure, reference_propagate, sparse_propagate
 
 GIB = 1024 ** 3
-OPS: Dict[str, Callable] = {"custom": sparse_propagate, "reference": reference_propagate}
+OPS: dict[str, Callable] = {"custom": sparse_propagate, "reference": reference_propagate}
 
 
 def synthetic_graph(n: int, e: int, n_types: int, seed: int = 0, n_readout: int = 1300) -> dict:
@@ -178,7 +178,7 @@ def bptt_workload(structure: SparseStructure, base: torch.Tensor, edge_pair: tor
 
 def prepare_tensors(n: int, pre: np.ndarray, post: np.ndarray, count: np.ndarray, sign: np.ndarray,
                     cell_type: np.ndarray, n_types: int, readout: np.ndarray, device: torch.device | str,
-                    edge_pair: Optional[np.ndarray] = None, n_pairs: Optional[int] = None,
+                    edge_pair: np.ndarray | None = None, n_pairs: int | None = None,
                     index_dtype: torch.dtype = torch.int32) -> dict:
     """Move a graph onto ``device`` in the form :func:`bptt_workload` expects."""
     from .graph import type_pair_index

@@ -13,10 +13,16 @@ import torch
 
 from .graph import load_connectome
 from .mario_rl import make_mario_env
-from .mario_trainable import (FullBrainConfig, TrainableBrain, atomic_json, graph_fingerprint,
-                              preflight, reservoir_weights, run_full_brain)
+from .mario_trainable import (
+    FullBrainConfig,
+    TrainableBrain,
+    atomic_json,
+    graph_fingerprint,
+    preflight,
+    reservoir_weights,
+    run_full_brain,
+)
 from .sparse_ops import SparseStructure
-
 
 DATA_FILES = (
     "body-annotations-male-cns-v1.0-minconf-0.5.feather",
@@ -29,7 +35,7 @@ DATA_BASE = "https://storage.googleapis.com/flyem-male-cns/v1.0/connectome-data/
 def fetch_data(data_dir, persistent_dir=None, log=print):
     """Stream each download, check length and Feather readability before atomic promotion."""
     import requests
-    import pyarrow.feather as feather
+    from pyarrow import feather
 
     local = Path(data_dir)
     local.mkdir(parents=True, exist_ok=True)
@@ -56,7 +62,7 @@ def fetch_data(data_dir, persistent_dir=None, log=print):
                     for chunk in response.iter_content(8 << 20):
                         written += f.write(chunk)
                 if expected and written != expected:
-                    raise IOError(f"Incomplete download: {name}: {written}/{expected} bytes")
+                    raise OSError(f"Incomplete download: {name}: {written}/{expected} bytes")
         feather.read_table(tmp, columns=[], memory_map=True)
         tmp.replace(path)
         if persistent is not None and not (persistent / name).exists():

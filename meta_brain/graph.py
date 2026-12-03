@@ -29,9 +29,9 @@ from __future__ import annotations
 import hashlib
 import json
 import time
+from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -39,7 +39,7 @@ import pandas as pd
 LOADER_VERSION = 2
 
 # Candidate column names, in priority order. The first one present is used.
-META_COLUMNS: Dict[str, Tuple[str, ...]] = {
+META_COLUMNS: dict[str, tuple[str, ...]] = {
     "body_id": ("bodyId", "body_id", "body", "root_id"),
     "status": ("status",),
     "type": ("type", "cell_type"),
@@ -49,14 +49,14 @@ META_COLUMNS: Dict[str, Tuple[str, ...]] = {
     "nt_confidence": ("predictedNtConfidence", "predictedNtProb", "nt_type_score"),
     "side": ("somaSide", "rootSide", "side"),
 }
-NT_FILE_COLUMNS: Dict[str, Tuple[str, ...]] = {
+NT_FILE_COLUMNS: dict[str, tuple[str, ...]] = {
     "body_id": ("body", "bodyId", "body_id"),
     "consensus": ("consensus_nt", "consensusNt"),
     "predicted": ("predicted_nt", "predictedNt"),
     "confidence": ("predicted_nt_prob", "predicted_nt_confidence", "predictedNtProb",
                    "predictedNtConfidence"),
 }
-EDGE_COLUMNS: Dict[str, Tuple[str, ...]] = {
+EDGE_COLUMNS: dict[str, tuple[str, ...]] = {
     "pre": ("body_pre", "bodyId_pre", "pre", "pre_root_id"),
     "post": ("body_post", "bodyId_post", "post", "post_root_id"),
     "weight": ("weight", "syn_count", "count"),
@@ -69,13 +69,13 @@ FLAT_PATTERNS = {
 }
 LEGACY_PATTERNS = {"annotations": "*meta*.feather", "edges": "*simple*edgelist*.feather"}
 
-DEFAULT_STATUSES: Tuple[str, ...] = ("Traced",)
+DEFAULT_STATUSES: tuple[str, ...] = ("Traced",)
 DEFAULT_MERGE_EVERY = 30_000_000  # rows accumulated before an incremental merge
 
 # Neurotransmitter codes stored per neuron. Signs are a separate, overridable
 # mapping so downstream layers (e.g. dopamine as a teaching signal) can decide
 # how to treat modulatory transmitters.
-NT_CODES: Dict[str, int] = {
+NT_CODES: dict[str, int] = {
     "unknown": 0,
     "acetylcholine": 1,
     "gaba": 2,
@@ -86,7 +86,7 @@ NT_CODES: Dict[str, int] = {
     "octopamine": 7,
     "tyramine": 8,
 }
-NT_ALIASES: Dict[str, str] = {
+NT_ALIASES: dict[str, str] = {
     "ach": "acetylcholine",
     "glu": "glutamate",
     "da": "dopamine",
@@ -100,7 +100,7 @@ NT_ALIASES: Dict[str, str] = {
 # central synapses (GluCl) and histamine is the inhibitory photoreceptor
 # transmitter. Modulatory and unknown transmitters default to +1; layer 2
 # handles dopamine separately through ``nt_code``.
-DEFAULT_NT_SIGN: Dict[str, float] = {
+DEFAULT_NT_SIGN: dict[str, float] = {
     "unknown": 1.0,
     "acetylcholine": 1.0,
     "gaba": -1.0,
@@ -121,10 +121,10 @@ DESCENDING_SUPERCLASSES = ("descending_neuron", "dn")
 class DataFiles:
     annotations: Path
     edges: Path
-    neurotransmitters: Optional[Path] = None
+    neurotransmitters: Path | None = None
     layout: str = "flat"
 
-    def all(self) -> List[Path]:
+    def all(self) -> list[Path]:
         return [p for p in (self.annotations, self.neurotransmitters, self.edges) if p is not None]
 
 
@@ -133,9 +133,9 @@ class LoadReport:
     """Every body and edge row that was read, dropped or merged, so counts can be audited."""
 
     layout: str = ""
-    files: Dict[str, str] = field(default_factory=dict)
-    columns_used: Dict[str, str] = field(default_factory=dict)
-    statuses: List[str] = field(default_factory=list)
+    files: dict[str, str] = field(default_factory=dict)
+    columns_used: dict[str, str] = field(default_factory=dict)
+    statuses: list[str] = field(default_factory=list)
     bodies_annotated: int = 0
     dropped_by_status: int = 0
     n_neurons: int = 0
@@ -152,7 +152,7 @@ class LoadReport:
     n_cell_types: int = 0
     n_untyped_neurons: int = 0
     n_type_pairs: int = 0
-    nt_counts: Dict[str, int] = field(default_factory=dict)
+    nt_counts: dict[str, int] = field(default_factory=dict)
     build_seconds: float = 0.0
     load_seconds: float = 0.0
     from_cache: bool = False
@@ -192,25 +192,25 @@ class ConnectomeArrays:
     nt_code: np.ndarray  # (N,) int8, see NT_CODES
     nt_confidence: np.ndarray  # (N,) float32, NaN when unavailable
     cell_type: np.ndarray  # (N,) int32 index into type_names
-    type_names: List[str]
+    type_names: list[str]
     superclass: np.ndarray  # (N,) int16 index into superclass_names
-    superclass_names: List[str]
+    superclass_names: list[str]
     side: np.ndarray  # (N,) int8: 0 unknown, 1 left, 2 right, 3 center
     report: LoadReport = field(default_factory=LoadReport)
 
     @property
     def n(self) -> int:
-        return int(len(self.body_id))
+        return len(self.body_id)
 
     @property
     def e(self) -> int:
-        return int(len(self.pre))
+        return len(self.pre)
 
     @property
     def n_types(self) -> int:
         return len(self.type_names)
 
-    def sign(self, nt_sign: Optional[Dict[str, float]] = None) -> np.ndarray:
+    def sign(self, nt_sign: dict[str, float] | None = None) -> np.ndarray:
         """Per-neuron fast-transmission sign from the NT prediction."""
         table = dict(DEFAULT_NT_SIGN)
         if nt_sign:
@@ -234,7 +234,7 @@ class ConnectomeArrays:
     def descending_indices(self) -> np.ndarray:
         return np.flatnonzero(self.superclass_mask(DESCENDING_SUPERCLASSES))
 
-    def type_pair_index(self) -> Tuple[np.ndarray, np.ndarray]:
+    def type_pair_index(self) -> tuple[np.ndarray, np.ndarray]:
         """Map every edge to a connected ``(pre_type, post_type)`` pair.
 
         Returns ``(edge_pair, pair_types)`` where ``edge_pair`` is ``(E,)``
@@ -250,7 +250,7 @@ class ConnectomeArrays:
         np.cumsum(counts, out=rowptr[1:])
         return rowptr
 
-    def replace_edges(self, pre: np.ndarray, post: np.ndarray, count: np.ndarray) -> "ConnectomeArrays":
+    def replace_edges(self, pre: np.ndarray, post: np.ndarray, count: np.ndarray) -> ConnectomeArrays:
         """Copy with a different edge set (used by the shuffle controls)."""
         pre, post, count = sort_edges(pre, post, count)
         out = ConnectomeArrays(**{**self.__dict__, "pre": pre, "post": post, "count": count})
@@ -263,7 +263,7 @@ class ConnectomeArrays:
 # Helpers
 # --------------------------------------------------------------------------- #
 
-def _pick(columns: Sequence[str], candidates: Sequence[str], required: bool, what: str) -> Optional[str]:
+def _pick(columns: Sequence[str], candidates: Sequence[str], required: bool, what: str) -> str | None:
     for c in candidates:
         if c in columns:
             return c
@@ -281,19 +281,19 @@ def _nt_codes(names: pd.Series) -> np.ndarray:
     return names.map(lambda s: NT_CODES.get(s, 0)).to_numpy(dtype=np.int8)
 
 
-def _normalize_side(values: Optional[pd.Series], n: int) -> np.ndarray:
+def _normalize_side(values: pd.Series | None, n: int) -> np.ndarray:
     if values is None:
         return np.zeros(n, dtype=np.int8)
     s = values.fillna("").astype(str).str.strip().str.lower().str[:1]
     return s.map({"l": 1, "r": 2, "c": 3, "m": 3}).fillna(0).to_numpy(dtype=np.int8)
 
 
-def cell_type_keys(meta: pd.DataFrame, type_col: Optional[str], superclass_col: Optional[str],
-                   class_col: Optional[str]) -> Tuple[np.ndarray, int]:
+def cell_type_keys(meta: pd.DataFrame, type_col: str | None, superclass_col: str | None,
+                   class_col: str | None) -> tuple[np.ndarray, int]:
     """Type key per neuron; untyped neurons fall back to ``untyped:<superclass>:<class>``."""
     n = len(meta)
 
-    def col(name: Optional[str]) -> pd.Series:
+    def col(name: str | None) -> pd.Series:
         if name is None:
             return pd.Series([""] * n, index=meta.index)
         return meta[name].fillna("").astype(str).str.strip()
@@ -304,7 +304,7 @@ def cell_type_keys(meta: pd.DataFrame, type_col: Optional[str], superclass_col: 
     return keys.to_numpy(dtype=object), int(untyped.sum())
 
 
-def remap_ids(sorted_ids: np.ndarray, order: np.ndarray, raw: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+def remap_ids(sorted_ids: np.ndarray, order: np.ndarray, raw: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Vectorized bodyId -> row index. Returns ``(index, valid_mask)``."""
     if len(sorted_ids) == 0:
         return np.zeros(len(raw), np.int32), np.zeros(len(raw), bool)
@@ -314,14 +314,14 @@ def remap_ids(sorted_ids: np.ndarray, order: np.ndarray, raw: np.ndarray) -> Tup
     return order[pos].astype(np.int32), valid
 
 
-def sort_edges(pre: np.ndarray, post: np.ndarray, count: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+def sort_edges(pre: np.ndarray, post: np.ndarray, count: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     order = np.lexsort((pre, post))
     return (pre[order].astype(np.int32, copy=False), post[order].astype(np.int32, copy=False),
             count[order].astype(np.float32, copy=False))
 
 
 def merge_duplicates(pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: int
-                     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+                     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
     """Sum the counts of repeated ``(pre, post)`` rows. Returns the merged edges."""
     key = post.astype(np.int64) * n + pre.astype(np.int64)
     uniq, inverse = np.unique(key, return_inverse=True)
@@ -333,7 +333,7 @@ def merge_duplicates(pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: in
             summed.astype(np.float32), int(merged))
 
 
-def _merge_keys(keys: List[np.ndarray], weights: List[np.ndarray]) -> Tuple[np.ndarray, np.ndarray]:
+def _merge_keys(keys: list[np.ndarray], weights: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
     """Merge ``post * n + pre`` keys, summing weights; output is sorted and unique."""
     k = np.concatenate(keys)
     w = np.concatenate(weights)
@@ -342,16 +342,16 @@ def _merge_keys(keys: List[np.ndarray], weights: List[np.ndarray]) -> Tuple[np.n
 
 
 def type_pair_index(pre: np.ndarray, post: np.ndarray, cell_type: np.ndarray, n_types: int
-                    ) -> Tuple[np.ndarray, np.ndarray]:
+                    ) -> tuple[np.ndarray, np.ndarray]:
     key = cell_type[pre].astype(np.int64) * n_types + cell_type[post].astype(np.int64)
     uniq, inverse = np.unique(key, return_inverse=True)
     pair_types = np.stack([uniq // n_types, uniq % n_types], axis=1).astype(np.int32)
     return inverse.astype(np.int32), pair_types
 
 
-def _feather_columns(path: Path) -> List[str]:
+def _feather_columns(path: Path) -> list[str]:
     import pyarrow as pa
-    import pyarrow.ipc as ipc
+    from pyarrow import ipc
 
     try:
         return list(ipc.open_file(pa.memory_map(str(path), "r")).schema.names)
@@ -359,10 +359,10 @@ def _feather_columns(path: Path) -> List[str]:
         return list(pd.read_feather(path).columns)
 
 
-def _iter_edge_batches(path: Path, columns: List[str]) -> Iterator[Dict[str, np.ndarray]]:
+def _iter_edge_batches(path: Path, columns: list[str]) -> Iterator[dict[str, np.ndarray]]:
     """Yield the edge table one Arrow record batch at a time (bounded memory)."""
     import pyarrow as pa
-    import pyarrow.ipc as ipc
+    from pyarrow import ipc
 
     try:
         reader = ipc.open_file(pa.memory_map(str(path), "r"))
@@ -380,7 +380,7 @@ def find_data_files(data_dir: str | Path) -> DataFiles:
     """Locate the flat-connectome release, falling back to the legacy layout."""
     data_dir = Path(data_dir)
 
-    def first(pattern: str) -> Optional[Path]:
+    def first(pattern: str) -> Path | None:
         hits = sorted(data_dir.glob(pattern))
         return hits[0] if hits else None
 
@@ -397,7 +397,7 @@ def find_data_files(data_dir: str | Path) -> DataFiles:
 
 
 def _join_neurotransmitters(nt_path: Path, body_id: np.ndarray, report: LoadReport
-                            ) -> Tuple[np.ndarray, np.ndarray]:
+                            ) -> tuple[np.ndarray, np.ndarray]:
     """Consensus NT where available and not 'unclear', else the per-body prediction."""
     cols = _feather_columns(nt_path)
     used = {k: _pick(cols, cands, k in ("body_id",), f"neurotransmitters {k}")
@@ -428,7 +428,7 @@ def _join_neurotransmitters(nt_path: Path, body_id: np.ndarray, report: LoadRepo
 # --------------------------------------------------------------------------- #
 
 def build_connectome(files: DataFiles, min_weight: float = 1.0, drop_self_loops: bool = True,
-                     statuses: Optional[Sequence[str]] = DEFAULT_STATUSES, verbose: bool = True,
+                     statuses: Sequence[str] | None = DEFAULT_STATUSES, verbose: bool = True,
                      merge_every: int = DEFAULT_MERGE_EVERY) -> ConnectomeArrays:
     """Build :class:`ConnectomeArrays` from MaleCNS feather files.
 
@@ -487,8 +487,8 @@ def build_connectome(files: DataFiles, min_weight: float = 1.0, drop_self_loops:
 
     uniq_keys = np.zeros(0, np.int64)
     uniq_w = np.zeros(0, np.float64)
-    pend_k: List[np.ndarray] = []
-    pend_w: List[np.ndarray] = []
+    pend_k: list[np.ndarray] = []
+    pend_w: list[np.ndarray] = []
     pending = kept_rows = 0
     for batch in _iter_edge_batches(files.edges, [c for c in ecol.values() if c]):
         raw_pre = np.asarray(batch[ecol["pre"]], dtype=np.int64)
@@ -537,7 +537,7 @@ def build_connectome(files: DataFiles, min_weight: float = 1.0, drop_self_loops:
         type_names=[str(t) for t in type_names], superclass=superclass.astype(np.int16),
         superclass_names=[str(s) for s in superclass_names], side=side, report=report,
     )
-    report.n_type_pairs = int(len(graph.type_pair_index()[1]))
+    report.n_type_pairs = len(graph.type_pair_index()[1])
     report.load_seconds = report.build_seconds = time.perf_counter() - t0
     if report.accounted_rows() != report.edge_rows_read:
         raise AssertionError(f"Edge accounting mismatch: {report.accounted_rows()} != {report.edge_rows_read}")
@@ -551,7 +551,7 @@ _ARRAY_FIELDS = ("body_id", "pre", "post", "count", "nt_code", "nt_confidence",
 
 
 def _cache_key(files: DataFiles, min_weight: float, drop_self_loops: bool,
-               statuses: Optional[Sequence[str]]) -> str:
+               statuses: Sequence[str] | None) -> str:
     parts = [str(LOADER_VERSION), str(min_weight), str(drop_self_loops),
              ",".join(sorted(statuses)) if statuses else "*"]
     for p in files.all():
@@ -584,7 +584,7 @@ def load_cache(path: Path) -> ConnectomeArrays:
 
 def load_connectome(data_dir: str | Path = "data/connectome", cache_dir: str | Path | None = None,
                     min_weight: float = 1.0, drop_self_loops: bool = True,
-                    statuses: Optional[Sequence[str]] = DEFAULT_STATUSES, use_cache: bool = True,
+                    statuses: Sequence[str] | None = DEFAULT_STATUSES, use_cache: bool = True,
                     verbose: bool = True) -> ConnectomeArrays:
     """Load the connectome from ``data_dir``, building and caching it on first use.
 
