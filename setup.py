@@ -21,12 +21,11 @@ setup(
         "Intended Audience :: Science/Research",
         "License :: OSI Approved :: MIT License",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.10",
-        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.13",
         "Topic :: Scientific/Engineering :: Artificial Intelligence",
         "Topic :: Scientific/Engineering :: Bio-Informatics",
     ],
-    python_requires=">=3.10",
+    python_requires=">=3.13",
     install_requires=requirements,
     extras_require={
         "dev": [
@@ -42,11 +41,6 @@ setup(
             "requests>=2.31.0",
             "matplotlib>=3.7.0",
             "seaborn>=0.12.0",
-        ],
-    },
-    entry_points={
-        "console_scripts": [
-            "meta-brain=training.train:main",
         ],
     },
     include_package_data=True,
