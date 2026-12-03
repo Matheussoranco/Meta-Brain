@@ -70,12 +70,12 @@ The Mario result should therefore be described as successful partial behavioral 
 
 A run of the notebook produces the following artifacts (copy them into `assets/` to publish them; none are committed yet):
 
-- [Pre-training Mario video](assets/full_brain_mario_v2_pre.mp4)
-- [Post-training Mario video](assets/full_brain_mario_v2_post.mp4)
-- [Training curves](assets/full_brain_mario_v2_curves.png)
-- [Training history](assets/full_brain_mario_v2_training.csv)
-- [Evaluation results](assets/full_brain_mario_v2_results.json)
-- [Motor readout checkpoint](assets/full_brain_mario_v2_readout.pt)
+- `assets/full_brain_mario_v2_pre.mp4`
+- `assets/full_brain_mario_v2_post.mp4`
+- `assets/full_brain_mario_v2_curves.png`
+- `assets/full_brain_mario_v2_training.csv`
+- `assets/full_brain_mario_v2_results.json`
+- `assets/full_brain_mario_v2_readout.pt`
 - [Self-contained Colab notebook](notebooks/colab_full_brain_mario_v2.ipynb)
 
 The videos show the best recorded evaluation episode, selected by:
@@ -204,6 +204,9 @@ The experiment requires:
 
 ## Installation
 
+Python 3.13 or newer is required: the pinned Mario emulator packages do not
+install on older versions.
+
 ```bash
 git clone https://github.com/Matheussoranco/Meta-Brain.git
 cd Meta-Brain
@@ -230,10 +233,18 @@ pip install -r requirements.txt
 pip install -e .
 ```
 
+`pip install -e .` installs the `meta_brain` library. The older MAML/Reptile
+pipeline under `training/` is not installed; run it from the repository root:
+
+```bash
+python meta_brain_cli.py --help
+```
+
 ## Project structure
 
 ```text
 Meta-Brain/
+├── meta_brain/          # graph loader, sparse ops, Mario RL (installed package)
 ├── config/
 │   └── config.yaml
 ├── connectome/
