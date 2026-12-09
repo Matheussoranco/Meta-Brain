@@ -29,21 +29,17 @@ class NeuronParams:
     type: str
     superclass: str
     neurotransmitter: Neurotransmitter
-    # Membrane properties
     Cm: float = 100.0       # pF
     gL: float = 5.0         # nS
     EL: float = -65.0       # mV
     VT: float = -50.0       # mV
     Vreset: float = -65.0   # mV
     tau_ref: float = 2.0    # ms
-    # Synaptic properties
     tau_syn_e: float = 5.0  # ms
     tau_syn_i: float = 10.0 # ms
-    # Position
     x: float = 0.0
     y: float = 0.0
     z: float = 0.0
-    # Gene expression
     fru: bool = False
     dsx: bool = False
 
@@ -77,19 +73,16 @@ class DrosophilaSNN:
         self.synapses = None
         self.spike_monitors = {}
         self.state_monitors = {}
-        
-        # Neuron and synapse data
+
         self.neuron_params: Dict[int, NeuronParams] = {}
         self.synapse_params: List[SynapseParams] = []
         self.id_to_index: Dict[int, int] = {}
         self.index_to_id: Dict[int, int] = {}
-        
-        # Input/output neuron indices
+
         self.sensory_indices: List[int] = []
         self.motor_indices: List[int] = []
         self.interneuron_indices: List[int] = []
-        
-        # Plasticity
+
         self.stdp_enabled = self.sim_config['plasticity']['stdp_enabled']
         
     def build_from_connectome(self, 
@@ -105,14 +98,12 @@ class DrosophilaSNN:
             import brian2 as b2
         except ImportError:
             raise ImportError("Brian2 not installed. Run: pip install brian2")
-        
-        # Create neuron index mapping
+
         all_ids = [n['id'] for n in neuron_data]
         self.id_to_index = {nid: i for i, nid in enumerate(all_ids)}
         self.index_to_id = {i: nid for i, nid in enumerate(all_ids)}
         n_neurons = len(all_ids)
-        
-        # Parse neuron parameters
+
         for n in neuron_data:
             nid = n['id']
             nt_str = n.get('neurotransmitter', 'unknown').lower()
@@ -132,8 +123,7 @@ class DrosophilaSNN:
                 fru=n.get('fru', False),
                 dsx=n.get('dsx', False),
             )
-        
-        # Parse synapse parameters
+
         for e in edge_data:
             pre = e['pre']
             post = e['post']
@@ -149,8 +139,7 @@ class DrosophilaSNN:
                 ))
         
         print(f"Parsed {n_neurons} neurons and {len(self.synapse_params)} synapses")
-        
-        # Identify sensory and motor indices
+
         self.sensory_indices = [self.id_to_index[nid] for nid in sensory_ids if nid in self.id_to_index]
         self.motor_indices = [self.id_to_index[nid] for nid in motor_ids if nid in self.id_to_index]
         self.interneuron_indices = [i for i in range(n_neurons) 
@@ -163,13 +152,11 @@ class DrosophilaSNN:
         self._build_brian_network(n_neurons)
     
     def _build_brian_network(self, n_neurons: int):
-        """Construct the Brian2 network."""
         import brian2 as b2
         
         b2.start_scope()
         b2.defaultclock.dt = self.dt * b2.ms
-        
-        # Neuron equations (AdEx model for biological realism)
+
         eqs = '''
         dv/dt = (gL*(EL - v) + gL*DeltaT*exp((v - VT)/DeltaT) + I_syn_e + I_syn_i + I_ext) / Cm : volt (unless refractory)
         dI_syn_e/dt = -I_syn_e / tau_syn_e : amp
@@ -185,15 +172,13 @@ class DrosophilaSNN:
         tau_syn_i : second
         tau_ref : second
         '''
-        
-        # Create neuron group
+
         self.neuron_group = b2.NeuronGroup(n_neurons, eqs, 
                                            threshold='v > VT',
                                            reset='v = Vreset',
                                            refractory='tau_ref',
                                            method='euler')
-        
-        # Set parameters for each neuron
+
         for nid, params in self.neuron_params.items():
             idx = self.id_to_index[nid]
             self.neuron_group.Cm[idx] = params.Cm * b2.pF
@@ -207,8 +192,7 @@ class DrosophilaSNN:
             self.neuron_group.tau_ref[idx] = params.tau_ref * b2.ms
             self.neuron_group.v[idx] = params.EL * b2.mV
             self.neuron_group.I_ext[idx] = 0 * b2.pA
-        
-        # Create synapses
+
         self.synapses = b2.Synapses(self.neuron_group, self.neuron_group,
                                     model='''w : siemens
                                              tau_syn : second
@@ -221,12 +205,10 @@ class DrosophilaSNN:
                                     ''',
                                     delay=1.0 * b2.ms)
 
-        # Synapse parameters
         Ee = 0 * b2.mV    # Excitatory reversal (ACh)
         Ei = -70 * b2.mV  # Inhibitory reversal (GABA/Glu)
         weight_scale = self.sim_config['synapse_weight_scale'] * b2.nS
 
-        # Connect synapses
         pre_indices = [self.id_to_index[s.pre] for s in self.synapse_params]
         post_indices = [self.id_to_index[s.post] for s in self.synapse_params]
         weights = [s.weight * weight_scale for s in self.synapse_params]
@@ -240,16 +222,13 @@ class DrosophilaSNN:
         self.synapses.tau_syn = self.sim_config['synaptic_time_constant'] * b2.ms
 
         print(f"Created {len(self.synapses)} synaptic connections")
-        
-        # Add STDP if enabled
+
         if self.stdp_enabled:
             self._add_stdp()
-        
-        # Create monitors
+
         self.spike_monitors['all'] = b2.SpikeMonitor(self.neuron_group)
         self.state_monitors['v'] = b2.StateMonitor(self.neuron_group, 'v', record=self.motor_indices[:10])
-        
-        # Create network
+
         self.network = b2.Network(self.neuron_group, self.synapses, 
                                   self.spike_monitors['all'],
                                   self.state_monitors['v'])
@@ -257,7 +236,6 @@ class DrosophilaSNN:
         print("Brian2 network built successfully")
     
     def _add_stdp(self):
-        """Add STDP plasticity to synapses."""
         import brian2 as b2
 
         stdp_config = self.sim_config['plasticity']
@@ -279,7 +257,6 @@ class DrosophilaSNN:
         w = clip(w + Apre, 0*siemens, wmax)
         '''
 
-        # Create new synapses with STDP
         self.synapses = b2.Synapses(self.neuron_group, self.neuron_group,
                                     model='''w : siemens
                                              tau_syn : second
@@ -300,11 +277,9 @@ class DrosophilaSNN:
                                     on_post=stdp_on_post,
                                     delay=1.0 * b2.ms)
 
-        # Reconnect
         pre_indices = [self.id_to_index[s.pre] for s in self.synapse_params]
         post_indices = [self.id_to_index[s.post] for s in self.synapse_params]
-        
-        # Get weight_scale, Ee, Ei from sim_config
+
         weight_scale = self.sim_config['synapse_weight_scale'] * b2.nS
         Ee = 0 * b2.mV    # Excitatory reversal (ACh)
         Ei = -70 * b2.mV  # Inhibitory reversal (GABA/Glu)
@@ -319,7 +294,6 @@ class DrosophilaSNN:
         self.synapses.Ei = Ei
         self.synapses.tau_syn = self.sim_config['synaptic_time_constant'] * b2.ms
 
-        # Initialize STDP variables
         self.synapses.Apre = 0
         self.synapses.Apost = 0
         self.synapses.tau_plus = stdp_config['stdp_tau_plus'] * b2.ms
@@ -329,38 +303,26 @@ class DrosophilaSNN:
         self.synapses.wmax = 10 * b2.nS
     
     def inject_sensory_input(self, sensory_rates: Dict[int, float], duration: float):
-        """
-        Inject sensory input as Poisson spike trains.
-        
-        Args:
-            sensory_rates: Dict mapping neuron_id -> firing rate (Hz)
-            duration: Simulation duration (ms)
-        """
+        """Inject sensory input as Poisson spike trains."""
         import brian2 as b2
-        
-        # Create Poisson input for each sensory neuron
+
         for nid, rate in sensory_rates.items():
             if nid not in self.id_to_index:
                 continue
             idx = self.id_to_index[nid]
-            
-            # Create PoissonGroup for this sensory neuron
+
             pg = b2.PoissonGroup(1, rates=rate * b2.Hz)
             syn = b2.Synapses(pg, self.neuron_group, on_pre='v += 0.5*mV')
             syn.connect(j=idx)
-            
-            # Add to network temporarily
+
             self.network.add(pg, syn)
-            
-            # Store for cleanup
+
             if not hasattr(self, '_input_sources'):
                 self._input_sources = []
             self._input_sources.append((pg, syn))
-        
-        # Run simulation
+
         self.network.run(duration * b2.ms)
-        
-        # Clean up input sources
+
         for pg, syn in self._input_sources:
             self.network.remove(pg, syn)
         self._input_sources = []
@@ -384,12 +346,7 @@ class DrosophilaSNN:
                     self.neuron_group.I_ext[idx] = 0 * b2.pA
     
     def get_motor_output(self, time_window: float = None) -> Dict[int, float]:
-            """
-            Get motor neuron firing rates.
-
-            Returns:
-                Dict mapping motor neuron_id -> firing rate (Hz)
-            """
+            """Get motor neuron firing rates."""
             import brian2 as b2
         
             if time_window is None:
@@ -402,7 +359,6 @@ class DrosophilaSNN:
                 nid = self.index_to_id[midx]
                 spikes = spike_mon.t[spike_mon.i == midx]
                 if len(spikes) > 0:
-                    # Filter to time window
                     recent_spikes = spikes[spikes > (spike_mon.t[-1] - time_window * b2.ms)]
                     rates[nid] = len(recent_spikes) / (time_window / 1000.0)  # Hz
                 else:
@@ -474,14 +430,12 @@ class RateCodedSNN(DrosophilaSNN):
                               sensory_ids: List[int],
                               motor_ids: List[int]):
         """Build rate-coded network."""
-        # Group neurons by type into populations
         from collections import defaultdict
         
         type_to_ids = defaultdict(list)
         for n in neuron_data:
             type_to_ids[n['type']].append(n['id'])
-        
-        # Create populations
+
         self.populations = {}
         self.pop_id_to_neurons = {}
         pop_idx = 0
@@ -493,8 +447,7 @@ class RateCodedSNN(DrosophilaSNN):
         
         n_pops = len(self.populations)
         print(f"Created {n_pops} populations from {len(neuron_data)} neurons")
-        
-        # Build population-level connectivity
+
         pop_edges = defaultdict(float)
         for e in edge_data:
             pre_type = None
@@ -507,11 +460,9 @@ class RateCodedSNN(DrosophilaSNN):
             
             if pre_type and post_type and pre_type in self.populations and post_type in self.populations:
                 pop_edges[(self.populations[pre_type], self.populations[post_type])] += e['weight']
-        
-        # Build rate model
+
         self._build_rate_model(n_pops, pop_edges)
-        
-        # Map sensory/motor
+
         self.sensory_pops = set()
         self.motor_pops = set()
         for nid in sensory_ids:
@@ -524,23 +475,20 @@ class RateCodedSNN(DrosophilaSNN):
                     self.motor_pops.add(self.populations[n['type']])
     
     def _build_rate_model(self, n_pops: int, pop_edges: Dict[Tuple[int, int], float]):
-        """Build Wilson-Cowan rate model."""
         import torch
         import torch.nn as nn
         
         self.n_pops = n_pops
         self.tau = 20.0  # ms
-        
-        # Weight matrix
+
         W = np.zeros((n_pops, n_pops))
         for (pre, post), weight in pop_edges.items():
-            W[post, pre] = weight  # post x pre
+            W[post, pre] = weight
         
         self.W = torch.tensor(W, dtype=torch.float32)
         self.rates = torch.zeros(n_pops)
         self.external_input = torch.zeros(n_pops)
-        
-        # Activation function
+
         self.activation = nn.Softplus()
     
     def step(self, dt: float = 1.0):
@@ -574,7 +522,6 @@ class RateCodedSNN(DrosophilaSNN):
         return output
     
     def set_sensory_input(self, sensory_rates: Dict[int, float]):
-        """Set sensory input rates."""
         for pop_idx, rate in sensory_rates.items():
             if pop_idx < self.n_pops:
                 self.external_input[pop_idx] = rate

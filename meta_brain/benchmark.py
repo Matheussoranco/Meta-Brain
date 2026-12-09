@@ -26,11 +26,7 @@ OPS: dict[str, Callable] = {"custom": sparse_propagate, "reference": reference_p
 
 
 def synthetic_graph(n: int, e: int, n_types: int, seed: int = 0, n_readout: int = 1300) -> dict:
-    """Heavy-tailed random graph with connectome-like degree spread.
-
-    Types are random, so almost every edge gets its own type pair; the real
-    connectome has far fewer pairs. Use it for timing, not parameter counts.
-    """
+    """Heavy-tailed random graph with connectome-like degree spread."""
     rng = np.random.default_rng(seed)
     w_out = rng.pareto(1.3, n) + 1
     w_in = rng.pareto(1.3, n) + 1

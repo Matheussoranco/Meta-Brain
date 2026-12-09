@@ -59,7 +59,6 @@ RUN_MARKER = "make_mario_env('1-1'"
 
 
 def run_data_cells(nb):
-    """Execute the notebook up to the emulator/training cell."""
     namespace = {"__name__": "__main__"}
     for i, src in enumerate(code_sources(nb)):
         if RUN_MARKER in src:
@@ -70,7 +69,6 @@ def run_data_cells(nb):
 
 @pytest.mark.filterwarnings("ignore")
 def test_whole_notebook_runs_with_a_fake_emulator(release, monkeypatch, tmp_path):
-    """Every cell, including PPO training and the H.264 videos, on CPU with a stand-in for the NES."""
     import matplotlib
 
     matplotlib.use("Agg")

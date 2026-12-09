@@ -15,8 +15,6 @@ from meta_brain.sparse_ops import SparseStructure
 
 
 class FakeMario:
-    """Old-gym API. Action 1 moves right; anything else stands still. A wall stops Mario at x=80."""
-
     def __init__(self, wall=80, die_at=None, flag_at=None):
         self.wall, self.die_at, self.flag_at = wall, die_at, flag_at
         self.resets = 0

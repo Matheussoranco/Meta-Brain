@@ -235,12 +235,7 @@ class ConnectomeArrays:
         return np.flatnonzero(self.superclass_mask(DESCENDING_SUPERCLASSES))
 
     def type_pair_index(self) -> tuple[np.ndarray, np.ndarray]:
-        """Map every edge to a connected ``(pre_type, post_type)`` pair.
-
-        Returns ``(edge_pair, pair_types)`` where ``edge_pair`` is ``(E,)``
-        int32 and ``pair_types`` is ``(P, 2)`` int32 with columns
-        ``[pre_type, post_type]``.
-        """
+        """Map every edge to a connected ``(pre_type, post_type)`` pair."""
         return type_pair_index(self.pre, self.post, self.cell_type, self.n_types)
 
     def csr_rowptr(self) -> np.ndarray:
@@ -259,10 +254,6 @@ class ConnectomeArrays:
                                    "synapses_retained": int(count.sum())})
         return out
 
-
-# --------------------------------------------------------------------------- #
-# Helpers
-# --------------------------------------------------------------------------- #
 
 def _pick(columns: Sequence[str], candidates: Sequence[str], required: bool, what: str) -> str | None:
     for c in candidates:
@@ -335,7 +326,6 @@ def merge_duplicates(pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: in
 
 
 def _merge_keys(keys: list[np.ndarray], weights: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-    """Merge ``post * n + pre`` keys, summing weights; output is sorted and unique."""
     k = np.concatenate(keys)
     w = np.concatenate(weights)
     uniq, inverse = np.unique(k, return_inverse=True)
@@ -361,7 +351,6 @@ def _feather_columns(path: Path) -> list[str]:
 
 
 def _iter_edge_batches(path: Path, columns: list[str]) -> Iterator[dict[str, np.ndarray]]:
-    """Yield the edge table one Arrow record batch at a time (bounded memory)."""
     import pyarrow as pa
     from pyarrow import ipc
 
@@ -399,7 +388,6 @@ def find_data_files(data_dir: str | Path) -> DataFiles:
 
 def _join_neurotransmitters(nt_path: Path, body_id: np.ndarray, report: LoadReport
                             ) -> tuple[np.ndarray, np.ndarray]:
-    """Consensus NT where available and not 'unclear', else the per-body prediction."""
     cols = _feather_columns(nt_path)
     used = {k: _pick(cols, cands, k in ("body_id",), f"neurotransmitters {k}")
             for k, cands in NT_FILE_COLUMNS.items()}
@@ -423,10 +411,6 @@ def _join_neurotransmitters(nt_path: Path, body_id: np.ndarray, report: LoadRepo
             else np.full(len(body_id), np.nan, dtype=np.float32))
     return _nt_codes(names), conf
 
-
-# --------------------------------------------------------------------------- #
-# Loading and caching
-# --------------------------------------------------------------------------- #
 
 def build_connectome(files: DataFiles, min_weight: float = 1.0, drop_self_loops: bool = True,
                      statuses: Sequence[str] | None = DEFAULT_STATUSES, verbose: bool = True,
@@ -587,11 +571,7 @@ def load_connectome(data_dir: str | Path = "data/connectome", cache_dir: str | P
                     min_weight: float = 1.0, drop_self_loops: bool = True,
                     statuses: Sequence[str] | None = DEFAULT_STATUSES, use_cache: bool = True,
                     verbose: bool = True) -> ConnectomeArrays:
-    """Load the connectome from ``data_dir``, building and caching it on first use.
-
-    The cache is keyed on the source files' names, sizes and mtimes plus the
-    loader options, so a new data release or option change rebuilds it.
-    """
+    """Load the connectome from ``data_dir``, building and caching it on first use."""
     data_dir = Path(data_dir)
     files = find_data_files(data_dir)
     cache_dir = Path(cache_dir) if cache_dir is not None else data_dir / "cache"

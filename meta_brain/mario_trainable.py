@@ -234,11 +234,7 @@ def generalized_advantages(rewards, values, next_values, dones, gamma, lam):
 
 
 def ppo_update(model, optimizer, data, cfg):
-    """Shuffle contiguous sequences, never timesteps; differentiate through the brain.
-
-    Boundary states are detached rollout states (truncated recurrent PPO), and
-    within-sequence episode resets also cut the recurrent gradient.
-    """
+    """Shuffle contiguous sequences, never timesteps; differentiate through the brain."""
     adv = data["advantages"]
     adv = (adv - adv.mean()) / (adv.std(unbiased=False) + 1e-8)
     stats = []

@@ -11,19 +11,15 @@ __author__ = "Matheus Soranço"
 # are imported lazily so that ``import meta_brain.graph`` does not pull in
 # Brian2, Gymnasium or the Mario environment.
 _LAZY = {
-    # Connectome
     'ConnectomeLoader': 'connectome.loader',
     'create_default_loader': 'connectome.loader',
     'NeuronMetadata': 'connectome.loader',
     'ConnectomeGraph': 'connectome.loader',
-    # Simulator
     'DrosophilaSNN': 'simulator.snn',
     'RateCodedSNN': 'simulator.snn',
     'create_snn': 'simulator.snn',
-    # Environment
     'MarioEnv': 'environment.mario_env',
     'create_mario_env': 'environment.mario_env',
-    # Metalearning
     'MAML': 'metalearning.algorithms',
     'Reptile': 'metalearning.algorithms',
     'ANIL': 'metalearning.algorithms',

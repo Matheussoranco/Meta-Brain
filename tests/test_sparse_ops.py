@@ -62,7 +62,6 @@ def test_matches_dense_matrix():
 
 
 def test_type_pair_parameters_receive_reduced_gradient():
-    """values = base * theta[edge_pair]: gradient flows to the small theta vector."""
     s = make_structure()
     rng = np.random.default_rng(1)
     edge_pair = torch.as_tensor(rng.integers(0, 9, s.e))
@@ -106,7 +105,6 @@ def saved_numel(fn):
 
 
 def test_saves_activation_not_edge_messages():
-    """The whole point of the custom op: per-call saved memory is O(N*B), not O(E*B)."""
     s = make_structure(n=50, e=2000)
     b = 8
     x = torch.randn(s.n, b, requires_grad=True)

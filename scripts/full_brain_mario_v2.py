@@ -39,11 +39,7 @@ def seed_all(seed: int) -> None:
 
 
 def load_full_connectome(data_dir: Path, min_neurons: int, min_edges: int) -> Dict[str, Any]:
-    """Load MaleCNS v1.0 with :mod:`meta_brain.graph` and build signed reservoir weights.
-
-    Keeps ``Traced`` bodies, sums any repeated weight rows into one edge per pair
-    and signs each edge by the presynaptic neurotransmitter.
-    """
+    """Load MaleCNS v1.0 with :mod:`meta_brain.graph` and build signed reservoir weights."""
     from meta_brain.graph import load_connectome
 
     graph = load_connectome(data_dir)

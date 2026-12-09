@@ -130,7 +130,6 @@ def _edge_grad(structure: SparseStructure, grad_y: torch.Tensor, x: torch.Tensor
 
 
 def _edge_grad_gather(structure: SparseStructure, grad_y: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
-    """Fallback: the same edge gradient from chunked row gathers."""
     out = torch.empty(structure.e, dtype=grad_y.dtype, device=grad_y.device)
     step = max(1, int(structure.edge_chunk))
     for s in range(0, structure.e, step):

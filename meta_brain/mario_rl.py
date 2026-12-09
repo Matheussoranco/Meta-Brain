@@ -37,10 +37,6 @@ from torch import nn
 
 from .sparse_ops import SparseStructure
 
-# --------------------------------------------------------------------------- #
-# Environment
-# --------------------------------------------------------------------------- #
-
 
 def make_mario_env(stage: str = "1-1", actions: str = "right_only"):
     """``gym-super-mario-bros`` stage wrapped in a joypad action space."""
@@ -153,11 +149,6 @@ class MarioRunner:
                 "truncated": bool(i.get("truncated", False))}
 
 
-# --------------------------------------------------------------------------- #
-# Vision and the connectome reservoir
-# --------------------------------------------------------------------------- #
-
-
 def encode_frame(frame, previous: np.ndarray | None = None, size: tuple[int, int] = (32, 32),
                  crop_top: int = 32) -> tuple[np.ndarray, np.ndarray]:
     """Grayscale playfield (HUD cropped), downsampled, plus the change since the last frame."""
@@ -212,17 +203,7 @@ class VisualInput:
 
 
 class ConnectomeReservoir:
-    """Frozen recurrent dynamics on the connectome; returns motor-neuron activity.
-
-    ``state <- decay * state + (1 - decay) * tanh(gain * A @ state + drive)``,
-    repeated ``micro_steps`` times per agent step, with ``drive`` a fixed
-    random projection of the visual code onto the sensory neurons.
-
-    ``gain`` defaults to 0.5. The layer probe sweep showed that at the V2
-    value of 1.6 the network saturates (up to 45% of central-brain units at
-    |state| > 0.9) and the screen is no longer decodable beyond the first
-    optic-lobe synapse; at 0.5 it still reaches the descending neurons.
-    """
+    """Frozen recurrent dynamics on the connectome; returns motor-neuron activity."""
 
     def __init__(self, structure: SparseStructure, weights: torch.Tensor, sensory: Sequence[int],
                  motor: Sequence[int], input_dim: int, micro_steps: int = 2, decay: float = 0.9,
@@ -253,11 +234,6 @@ class ConnectomeReservoir:
             msg = torch.sparse.mm(self.A, state)
             state = self.decay * state + (1.0 - self.decay) * torch.tanh(self.gain * msg + drive)
         return state.index_select(0, self.motor).t().contiguous(), state
-
-
-# --------------------------------------------------------------------------- #
-# Readout policy and PPO
-# --------------------------------------------------------------------------- #
 
 
 class ReadoutPolicy(nn.Module):
@@ -458,11 +434,6 @@ def train_ppo(rollout: BatchedRollout, policy: ReadoutPolicy, cfg: PPOConfig,
     return history
 
 
-# --------------------------------------------------------------------------- #
-# Evaluation and video
-# --------------------------------------------------------------------------- #
-
-
 def episode_key(row: dict) -> tuple:
     """Best episode: a clean flag first, then the furthest progress, then reward."""
     return (int(row["flag_get"] and not row["died"]), row["max_x"], row["reward"])
@@ -554,11 +525,6 @@ def save_video(frames: Sequence[np.ndarray], path: str | Path, fps: int = 60, sc
 
 def config_dict(cfg: PPOConfig) -> dict:
     return asdict(cfg)
-
-
-# --------------------------------------------------------------------------- #
-# Whole experiment
-# --------------------------------------------------------------------------- #
 
 
 @dataclass

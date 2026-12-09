@@ -49,7 +49,6 @@ Edges = tuple[np.ndarray, np.ndarray, np.ndarray]
 
 
 def _bad_edges(pre: np.ndarray, post: np.ndarray, n: int) -> np.ndarray:
-    """Mask of self-loops and every-but-the-first copy of a duplicate edge."""
     key = post.astype(np.int64) * n + pre.astype(np.int64)
     _, first = np.unique(key, return_index=True)
     dup = np.ones(len(key), dtype=bool)

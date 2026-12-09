@@ -10,8 +10,6 @@ from test_mario_rl import small_reservoir
 
 
 class FakeSMB:
-    """Mario walks right on action 1 or 2. A Goomba sits at a random level x and is drawn on screen."""
-
     def __init__(self, seed=0):
         self.rng = np.random.default_rng(seed)
         self.unwrapped = self

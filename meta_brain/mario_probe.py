@@ -93,11 +93,7 @@ def collect_probe_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir, e
                           size=(32, 32), seed: int = 0, jump_prob: float = 0.2,
                           right: int = 1, jump: int = 2,
                           layers: dict[str, np.ndarray] | None = None) -> dict[str, np.ndarray]:
-    """Scripted run through the level; returns features and RAM labels per agent step.
-
-    ``layers`` maps a name to neuron indices (see :func:`layer_indices`); their
-    activity is recorded as ``layer:<name>:real`` and ``layer:<name>:clock``.
-    """
+    """Scripted run through the level; returns features and RAM labels per agent step."""
     walker = ScriptedWalker(seed, jump_prob, right, jump)
     real, clock = VisualInput("real", size, seed), VisualInput("clock", size, seed)
     layer_idx = {name: torch.as_tensor(np.asarray(idx), dtype=torch.long, device=reservoir.device)
@@ -152,11 +148,7 @@ def _auc(scores: np.ndarray, labels: np.ndarray) -> float:
 
 def ridge_cv(X: np.ndarray, y: np.ndarray, groups: np.ndarray, binary: bool = False,
              lambdas: Sequence[float] = (1e-2, 1e-1, 1, 10, 100, 1000), folds: int = 5) -> dict[str, float]:
-    """Ridge regression with group (episode) K-fold; returns the best out-of-fold score over ``lambdas``.
-
-    The score is R^2 for continuous targets and ROC AUC for binary ones. The same
-    procedure is applied to every feature set, so comparisons between them are fair.
-    """
+    """Ridge regression with group (episode) K-fold; returns the best out-of-fold score over ``lambdas``."""
     X = np.asarray(X, np.float64)
     y = np.asarray(y, np.float64)
     uniq = np.unique(groups)
@@ -256,11 +248,7 @@ VISUAL_PATHWAY = ("ol_sensory", "ol_intrinsic", "visual_projection", "cb_intrins
 
 def layer_indices(graph, names: Sequence[str] = VISUAL_PATHWAY, max_per_layer: int = 2000,
                   seed: int = 0) -> dict[str, np.ndarray]:
-    """Neuron indices per superclass, randomly subsampled to at most ``max_per_layer``.
-
-    Subsampling keeps every layer's probe the same size as the motor probe
-    (about 2,000 features), so layers are compared at equal decoder capacity.
-    """
+    """Neuron indices per superclass, randomly subsampled to at most ``max_per_layer``."""
     rng = np.random.default_rng(seed)
     out = {}
     for name in names:
@@ -275,13 +263,7 @@ def layer_indices(graph, names: Sequence[str] = VISUAL_PATHWAY, max_per_layer: i
 
 def run_layer_probe(data: dict[str, np.ndarray], targets: dict[str, bool] | None = None,
                     layer_sizes: dict[str, int] | None = None) -> dict:
-    """Decode each target from each recorded layer, with real input and with the blind clock.
-
-    Layers appear in the order they were recorded (the visual pathway order).
-    ``signal`` is real minus clock: what the layer carries about the screen
-    beyond elapsed time. Where it drops to about zero is where the visual signal
-    is lost.
-    """
+    """Decode each target from each recorded layer, with real input and with the blind clock."""
     targets = targets or {"goomba_dx": False, "goomba_near": True}
     names = [k.split(":")[1] for k in data if k.startswith("layer:") and k.endswith(":real")]
     rows = []
@@ -332,9 +314,7 @@ def plot_layer_probe(result: dict, path, ceiling: dict[str, float] | None = None
     plt.close(fig)
 
 
-# --------------------------------------------------------------------------- #
 # Dynamics sweep: does the screen get past the optic lobe at lower gain?
-# --------------------------------------------------------------------------- #
 
 def sweep_configs(gains: Sequence[float] = (0.5, 0.9, 1.2, 1.6),
                   input_gains: Sequence[float] = (1.0, 4.0)) -> list[tuple[float, float]]:
@@ -350,13 +330,7 @@ def collect_sweep_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir,
                           configs: Sequence[tuple[float, float]], layers: dict[str, np.ndarray],
                           episodes: int = 30, size=(32, 32), seed: int = 0, jump_prob: float = 0.2,
                           right: int = 1, jump: int = 2, saturation: float = 0.9) -> dict:
-    """One scripted run, many reservoirs: every ``(gain, input_gain)`` config sees the same frames.
-
-    Each config gets two batch columns (real screen, blind clock); ``gain`` and
-    ``input_gain`` are set per column, so a single sparse matmul advances every
-    config at once. Also records each layer's mean ``|activity|`` and the
-    fraction of saturated units (``|state| > saturation``) with the real screen.
-    """
+    """One scripted run, many reservoirs: every ``(gain, input_gain)`` config sees the same frames."""
     walker = ScriptedWalker(seed, jump_prob, right, jump)
     real, clock = VisualInput("real", size, seed), VisualInput("clock", size, seed)
     dev = reservoir.device

@@ -62,7 +62,6 @@ class ConnectomeGraph:
         self._build_adjacency()
 
     def _build_adjacency(self):
-        """Build adjacency lists for efficient traversal."""
         self.adjacency = {nid: [] for nid in self.neurons}
         self.reverse_adjacency = {nid: [] for nid in self.neurons}
         for pre, post, weight in self.edges:
@@ -131,11 +130,9 @@ class ConnectomeLoader:
         dataset = dataset or self.connectome_config['dataset']
         client = Client(self.connectome_config['neuprint_url'], dataset=dataset, token=token)
 
-        # Fetch all neurons
         print("Fetching neurons from neuPrint...")
         neurons_df, _ = fetch_neurons(client, "*")
 
-        # Fetch synapses (this is large, consider chunking)
         print("Fetching synapses from neuPrint...")
         synapses_df = fetch_synapses(client, "*")
 
@@ -158,10 +155,8 @@ class ConnectomeLoader:
         return self._build_graph(meta_df, edge_df)
 
     def _build_graph(self, meta_df: pd.DataFrame, edge_df: pd.DataFrame) -> ConnectomeGraph:
-        """Build ConnectomeGraph from dataframes."""
         print("Building connectome graph...")
 
-        # Build neuron metadata
         neurons = {}
         for _, row in meta_df.iterrows():
             nid = int(row['bodyId'])
@@ -188,7 +183,6 @@ class ConnectomeLoader:
                 z=row.get('z', 0.0),
             )
 
-        # Build edges
         edges = []
         for _, row in edge_df.iterrows():
             pre = int(row['bodyId_pre'])
@@ -210,7 +204,6 @@ class ConnectomeLoader:
         if self._graph is None:
             raise ValueError("No graph loaded. Call load_from_files() or load_from_neuprint() first.")
 
-        # Expand to include neighbors
         expanded_ids = set(neuron_ids)
 
         for _ in range(include_presynaptic):
@@ -227,7 +220,6 @@ class ConnectomeLoader:
                     new_ids.add(post)
             expanded_ids.update(new_ids)
 
-        # Filter neurons and edges
         sub_neurons = {nid: self._graph.neurons[nid] for nid in expanded_ids if nid in self._graph.neurons}
         sub_edges = [(pre, post, w) for pre, post, w in self._graph.edges
                      if pre in expanded_ids and post in expanded_ids]
@@ -245,7 +237,6 @@ class ConnectomeLoader:
         sensory_types = sensory_types or self.connectome_config['sensory_types']
         motor_types = motor_types or self.connectome_config['motor_types']
 
-        # Get sensory and motor neuron IDs
         sensory_ids = []
         for st in sensory_types:
             sensory_ids.extend(self._graph.get_neurons_by_superclass(st))
@@ -256,10 +247,8 @@ class ConnectomeLoader:
 
         print(f"Found {len(sensory_ids)} sensory and {len(motor_ids)} motor neurons")
 
-        # Start with sensory and motor neurons
         all_ids = set(sensory_ids + motor_ids)
 
-        # Expand through interneurons up to max_interneuron_layers
         current_layer = set(sensory_ids)
         for layer in range(max_interneuron_layers):
             next_layer = set()
@@ -273,7 +262,6 @@ class ConnectomeLoader:
                 break
             print(f"Layer {layer+1}: added {len(next_layer)} interneurons")
 
-        # Also trace backwards from motor neurons
         current_layer = set(motor_ids)
         for layer in range(max_interneuron_layers):
             next_layer = set()
@@ -286,7 +274,6 @@ class ConnectomeLoader:
             if not current_layer:
                 break
 
-        # Filter
         sub_neurons = {nid: self._graph.neurons[nid] for nid in all_ids if nid in self._graph.neurons}
         sub_edges = [(pre, post, w) for pre, post, w in self._graph.edges
                      if pre in all_ids and post in all_ids]
@@ -314,7 +301,6 @@ class ConnectomeLoader:
         output_path = Path(output_path)
         output_path.mkdir(parents=True, exist_ok=True)
 
-        # Neuron properties
         neuron_data = []
         for nid, meta in graph.neurons.items():
             neuron_data.append({
@@ -331,7 +317,6 @@ class ConnectomeLoader:
 
         pd.DataFrame(neuron_data).to_feather(output_path / "neurons.feather")
 
-        # Edges
         edge_data = []
         for pre, post, weight in graph.edges:
             edge_data.append({
@@ -342,7 +327,6 @@ class ConnectomeLoader:
 
         pd.DataFrame(edge_data).to_feather(output_path / "edges.feather")
 
-        # Adjacency for fast lookup
         adj_data = {}
         for nid in graph.neurons:
             adj_data[nid] = {

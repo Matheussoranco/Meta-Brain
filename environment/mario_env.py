@@ -13,9 +13,7 @@ from pathlib import Path
 @dataclass
 class MarioState:
     """Processed Mario state for neural input."""
-    # Visual features (downsampled frame)
     frame: np.ndarray  # (C, H, W)
-    # Game state
     x_pos: float
     y_pos: float
     velocity_x: float
@@ -27,7 +25,6 @@ class MarioState:
     time: int
     world: int
     level: int
-    # Enemy positions (relative)
     enemies: np.ndarray  # (N, 2) - relative x, y
     # Platform info
     platforms: np.ndarray  # (M, 4) - x, y, w, h
@@ -44,7 +41,6 @@ class MarioEnv:
 
             self.env_config = self.config['environment']
 
-            # Import gym-super-mario-bros
             try:
                 import gym_super_mario_bros
                 from nes_py.wrappers import JoypadSpace
@@ -52,31 +48,24 @@ class MarioEnv:
             except ImportError:
                 raise ImportError("gym-super-mario-bros not installed. Run: pip install gym-super-mario-bros nes-py")
 
-            # Create base environment
             self.env = gym_super_mario_bros.make(self.env_config['name'])
 
-            # Action space wrapper
             actions = self.env_config['actions']
             self.env = JoypadSpace(self.env, actions)
 
-            # Frame stack
             self.frame_stack = self.env_config['frame_stack']
             self.frames = []
 
-            # Wrappers for preprocessing
             self._setup_wrappers()
 
-            # Action and observation spaces
             self.action_space = self.env.action_space
             self.observation_space = self.env.observation_space
 
-            # Episode tracking
             self.episode_count = 0
             self.step_count = 0
             self.total_reward = 0.0
         
     def _setup_wrappers(self):
-            """Setup preprocessing wrappers."""
             from gymnasium.wrappers import (
                 FrameStackObservation,
                 ResizeObservation,
@@ -84,14 +73,11 @@ class MarioEnv:
                 TransformObservation,
             )
 
-            # Resize
             self.env = ResizeObservation(self.env, self.env_config['resize'])
 
-            # Grayscale
             if self.env_config['grayscale']:
                 self.env = GrayScaleObservation(self.env, keep_dim=True)
 
-            # Frame stack
             self.env = FrameStackObservation(self.env, self.frame_stack)
 
             # Reward scaling (applied in step method, not as observation transform)
@@ -115,17 +101,14 @@ class MarioEnv:
             """Step environment."""
             obs, reward, terminated, truncated, info = self.env.step(action)
 
-            # Scale reward
             scaled_reward = reward * self.env_config['reward_scale']
 
             self.step_count += 1
             self.total_reward += scaled_reward
 
-            # Check max episode steps
             if self.step_count >= self.env_config['max_episode_steps']:
                 truncated = True
 
-            # Add scaled reward to info for encoder
             info['reward'] = scaled_reward
 
             return obs, scaled_reward, terminated, truncated, info
@@ -178,7 +161,6 @@ class MarioEnv:
         }
     
     def _encode_visual(self, obs: np.ndarray) -> np.ndarray:
-            """Encode visual frame for optic lobe input."""
             # obs shape: (frame_stack, H, W) or (frame_stack, H, W, 1)
             # The observation has already been normalized to [0, 1] by the wrapper
             if obs.ndim == 4:
@@ -190,14 +172,12 @@ class MarioEnv:
             try:
                 visual = block_reduce(obs[-1], block_size=(4, 4), func=np.max)
             except ImportError:
-                # Simple downsampling
                 visual = obs[-1, ::4, ::4]
 
             # Already normalized by wrapper, just flatten
             return visual.flatten()
     
     def _encode_proprioception(self, state: MarioState) -> np.ndarray:
-        """Encode proprioceptive state."""
         return np.array([
             state.x_pos / 3000.0,      # Normalized position
             state.y_pos / 240.0,
@@ -211,13 +191,11 @@ class MarioEnv:
         ], dtype=np.float32)
     
     def _encode_enemies(self, state: MarioState) -> np.ndarray:
-        """Encode enemy positions relative to Mario."""
         # Placeholder - would extract from RAM or frame analysis
         # For now, return zeros
         return np.zeros(10, dtype=np.float32)
     
     def _encode_reward(self, info: Dict) -> np.ndarray:
-        """Encode reward signals for neuromodulatory systems."""
         reward = info.get('reward', 0)
         return np.array([
             max(reward, 0),      # Positive reward -> dopamine
@@ -225,11 +203,7 @@ class MarioEnv:
         ], dtype=np.float32)
     
     def decode_motor_output(self, motor_rates: Dict[int, float]) -> int:
-        """
-        Decode motor neuron firing rates to game action.
-        
-        Maps descending neuron (DN) activity to discrete actions.
-        """
+        """Decode motor neuron firing rates to game action."""
         # Simple decoding: map specific DN types to actions
         # This should be learned through metalearning
         action_values = np.zeros(self.action_space.n)
@@ -239,11 +213,9 @@ class MarioEnv:
         # DNg13 -> turning
         # DNg31 -> walking
         # DNg04 -> jumping
-        
-        # For now, simple heuristic
+
         total_rate = sum(motor_rates.values())
         if total_rate > 0:
-            # Use relative rates to choose action
             rates_array = np.array(list(motor_rates.values()))
             action_idx = np.argmax(rates_array) % self.action_space.n
             return action_idx

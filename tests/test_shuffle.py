@@ -8,7 +8,6 @@ from meta_brain.shuffle import (degree_preserving_shuffle, in_out_degrees, rando
 
 def random_graph(n=400, e=4000, n_types=12, seed=0):
     rng = np.random.default_rng(seed)
-    # Heavy-tailed degrees, like a connectome.
     w_out = rng.pareto(1.5, n) + 1
     w_in = rng.pareto(1.5, n) + 1
     pre = rng.choice(n, e, p=w_out / w_out.sum())
@@ -35,7 +34,6 @@ def test_degree_preserving_shuffle_keeps_degrees_and_strength():
     for a, b in zip(in_out_degrees(pre, post, n), in_out_degrees(p2, q2, n)):
         np.testing.assert_array_equal(a, b)
     np.testing.assert_allclose(np.bincount(pre, count, n), np.bincount(p2, c2, n))
-    # It actually rewires.
     old = set(zip(pre.tolist(), post.tolist()))
     new = set(zip(p2.tolist(), q2.tolist()))
     # Hubs keep some edges by chance; most of the wiring must still change.

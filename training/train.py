@@ -14,7 +14,6 @@ from pathlib import Path
 import time
 from tqdm import tqdm
 
-# Local imports
 from connectome.loader import ConnectomeLoader, create_default_loader
 from simulator.snn import create_snn, DrosophilaSNN, RateCodedSNN
 from environment.mario_env import create_mario_env, create_mario_vec_env, MarioEnv
@@ -53,11 +52,9 @@ class MetaBrainTrainer:
         self.config_path = config_path
         self.training_config = self.config['training']
         self.paths = self.config['paths']
-        
-        # Setup logging
+
         self._setup_logging()
-        
-        # Components (initialized in setup())
+
         self.loader: Optional[ConnectomeLoader] = None
         self.connectome_graph = None
         self.snn = None
@@ -65,18 +62,15 @@ class MetaBrainTrainer:
         self.metalearner = None
         self.diff_snn = None
         self.maml = None
-        
-        # Training state
+
         self.state = TrainingState()
         self.device = torch.device(self.training_config['device'] 
                                     if torch.cuda.is_available() else 'cpu')
-        
-        # Create directories
+
         for path_key in ['data', 'checkpoints', 'logs', 'results', 'cache']:
             Path(self.paths[path_key]).mkdir(parents=True, exist_ok=True)
     
     def _setup_logging(self):
-        """Setup logging configuration."""
         log_config = self.config['logging']
         log_level = getattr(logging, log_config['level'])
         
@@ -98,10 +92,8 @@ class MetaBrainTrainer:
         
         try:
             if use_local_files:
-                # Try loading from local files
                 self.connectome_graph = self.loader.load_from_files()
             else:
-                # Would need neuPrint token
                 token = self.config['connectome'].get('token')
                 if token:
                     self.connectome_graph = self.loader.load_from_neuprint(token)
@@ -131,8 +123,7 @@ class MetaBrainTrainer:
     def setup_snn(self, rate_coded: bool = True):
         """Initialize SNN simulator."""
         self.logger.info(f"Setting up {'rate-coded' if rate_coded else 'spiking'} SNN...")
-        
-        # Prepare data for SNN
+
         neuron_data = []
         for nid, meta in self.connectome_graph.neurons.items():
             neuron_data.append({
@@ -150,24 +141,20 @@ class MetaBrainTrainer:
         edge_data = []
         for pre, post, weight in self.connectome_graph.edges:
             edge_data.append({'pre': pre, 'post': post, 'weight': weight})
-        
-        # Get sensory and motor neuron IDs
+
         sensory_ids = self.connectome_graph.get_sensory_neurons()
         motor_ids = self.connectome_graph.get_motor_neurons()
         
         self.logger.info(f"Sensory neurons: {len(sensory_ids)}, Motor neurons: {len(motor_ids)}")
-        
-        # Create SNN
+
         self.snn = create_snn(self.config_path, rate_coded=rate_coded)
         self.snn.build_from_connectome(neuron_data, edge_data, sensory_ids, motor_ids)
-        
-        # Also create differentiable SNN for gradient-based metalearning
+
         if rate_coded:
             self.diff_snn = create_differentiable_snn_from_connectome(
                 self.connectome_graph, sensory_ids, motor_ids, self.config_path
             ).to(self.device)
-            
-            # Create MAML wrapper
+
             metalearning_config = MetalearningConfig(**self.config['metalearning'])
             self.maml = MAML(self.diff_snn, metalearning_config)
             self.logger.info("Created differentiable SNN and MAML")
@@ -184,15 +171,12 @@ class MetaBrainTrainer:
         self.logger.info("Setting up metalearning...")
         
         self.metalearner = create_metalearner(self.snn, self.config_path)
-        
-        # Define tasks
+
         self._define_tasks()
         
         self.logger.info(f"Defined {len(self.metalearner.tasks)} tasks")
     
     def _define_tasks(self):
-        """Define metalearning tasks for Mario."""
-        
         # Task 1: Basic movement
         def sensory_mapping_basic(obs, info):
             return self.env.encode_for_connectome(obs, info)
@@ -201,7 +185,6 @@ class MetaBrainTrainer:
             return self.env.decode_motor_output(motor_rates)
         
         def reward_basic(info):
-            # Reward for moving right, staying alive
             x_pos = info.get('x_pos', 0)
             return x_pos * 0.01 + info.get('reward', 0)
         
@@ -216,7 +199,6 @@ class MetaBrainTrainer:
         # Task 2: Enemy avoidance
         def reward_avoidance(info):
             base = info.get('x_pos', 0) * 0.01
-            # Penalty for dying
             if info.get('life_lost', False):
                 base -= 10
             return base
@@ -232,7 +214,6 @@ class MetaBrainTrainer:
         # Task 3: Jumping
         def reward_jumping(info):
             base = info.get('x_pos', 0) * 0.01
-            # Bonus for jumping (y velocity)
             if info.get('velocity_y', 0) > 0:
                 base += 0.1
             return base
@@ -261,7 +242,6 @@ class MetaBrainTrainer:
         )
     
     def run_random_baseline(self, num_episodes: int = 10) -> Dict:
-        """Run random action baseline."""
         self.logger.info(f"Running random baseline for {num_episodes} episodes...")
         
         total_rewards = []
@@ -296,33 +276,25 @@ class MetaBrainTrainer:
         done = False
         total_reward = 0
         step = 0
-        
-        # For rate-coded SNN
+
         if isinstance(snn, RateCodedSNN):
             while not done and step < max_steps:
-                # Encode observation
                 encoded = task['sensory_mapping'](obs, info)
-                
-                # Set sensory input
+
                 visual_input = encoded['visual']
-                # Map to sensory populations
                 sensory_rates = {}
                 for i, pop_idx in enumerate(snn.sensory_pops):
                     if i < len(visual_input):
                         sensory_rates[pop_idx] = visual_input[i] * 100  # Scale to Hz
                 
                 snn.set_sensory_input(sensory_rates)
-                
-                # Run SNN for decision interval
+
                 snn.run(self.config['metalearning']['decision_interval'])
-                
-                # Get motor output
+
                 motor_rates = snn.get_motor_output()
-                
-                # Decode action
+
                 action = task['motor_decoding'](motor_rates)
-                
-                # Step environment
+
                 obs, reward, terminated, truncated, info = self.env.step(action)
                 done = terminated or truncated
                 total_reward += reward
@@ -332,26 +304,21 @@ class MetaBrainTrainer:
         elif isinstance(snn, DrosophilaSNN):
             while not done and step < max_steps:
                 encoded = task['sensory_mapping'](obs, info)
-                
-                # Convert to sensory rates
+
                 sensory_rates = {}
                 visual = encoded['visual']
                 sensory_ids = snn.sensory_indices
                 for i, nid in enumerate(sensory_ids):
                     if i < len(visual):
                         sensory_rates[nid] = visual[i] * 100
-                
-                # Inject sensory input
+
                 snn.inject_sensory_input(sensory_rates, 
                                         self.config['metalearning']['decision_interval'])
-                
-                # Get motor output
+
                 motor_rates = snn.get_motor_output()
-                
-                # Decode action
+
                 action = task['motor_decoding'](motor_rates)
-                
-                # Step environment
+
                 obs, reward, terminated, truncated, info = self.env.step(action)
                 done = terminated or truncated
                 total_reward += reward
@@ -373,8 +340,7 @@ class MetaBrainTrainer:
                 'mean_reward': np.mean(task_rewards),
                 'std_reward': np.std(task_rewards),
             }
-            
-            # Track for curriculum
+
             if task['name'] not in self.state.task_performance:
                 self.state.task_performance[task['name']] = []
             self.state.task_performance[task['name']].append(np.mean(task_rewards))
@@ -382,46 +348,36 @@ class MetaBrainTrainer:
         return results
     
     def train_rate_snn_maml(self, num_iterations: int = 1000):
-        """Train rate-coded SNN with MAML."""
         self.logger.info("Starting rate-coded SNN MAML training...")
         
         if self.diff_snn is None or self.maml is None:
             self.logger.error("Differentiable SNN or MAML not initialized")
             return
-        
-        # Meta-training loop
+
         for iteration in tqdm(range(num_iterations), desc="Meta-training"):
             self.state.iteration = iteration
-            
-            # Sample tasks
+
             task_batch = self.metalearner.generate_task_batch()
-            
-            # Prepare task data for MAML
+
             tasks_data = []
             for task in task_batch:
-                # Generate train/test data for this task
                 train_x, train_y, test_x, test_y = self._generate_task_data(task)
                 tasks_data.append((train_x, train_y, test_x, test_y))
-            
-            # MAML meta-update
+
             loss_fn = nn.MSELoss()
             metrics = self.maml.meta_update(tasks_data, loss_fn)
             
             self.state.meta_loss_history.append(metrics['meta_loss'])
-            
-            # Log
+
             if iteration % self.training_config['log_interval'] == 0:
                 self.logger.info(f"Iter {iteration}: meta_loss={metrics['meta_loss']:.4f}")
-            
-            # Evaluate
+
             if iteration % self.training_config['eval_interval'] == 0:
                 eval_results = self.evaluate_snn(self.snn)
                 self.logger.info(f"Evaluation: {eval_results}")
-                
-                # Checkpoint
+
                 self.save_checkpoint(f"checkpoint_iter_{iteration}.pt")
-            
-            # Save periodic checkpoint
+
             if iteration % self.training_config['checkpoint_interval'] == 0:
                 self.save_checkpoint(f"checkpoint_latest.pt")
         
@@ -429,7 +385,6 @@ class MetaBrainTrainer:
         self.save_checkpoint("checkpoint_final.pt")
     
     def _generate_task_data(self, task: Dict) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Generate train/test data for a task by running episodes."""
         # This is a simplified version - in practice, would collect trajectories
         # and create supervised learning targets
         
@@ -449,35 +404,27 @@ class MetaBrainTrainer:
     def train_with_plasticity(self, num_episodes: int = 1000):
         """Train SNN using STDP plasticity and neuromodulation."""
         self.logger.info("Starting plasticity-based training...")
-        
-        # Enable plasticity
+
         self.snn.set_plasticity(True)
         
         for episode in tqdm(range(num_episodes), desc="Plasticity training"):
-            # Select task (curriculum)
             task = self._select_curriculum_task(episode)
-            
-            # Run episode
+
             reward, info = self.run_snn_episode(self.snn, task)
-            
-            # Apply neuromodulatory signals based on reward
+
             self._apply_neuromodulation(reward, info)
-            
-            # Log
+
             if episode % self.training_config['log_interval'] == 0:
                 self.logger.info(f"Episode {episode}: reward={reward:.2f}")
-            
-            # Evaluate
+
             if episode % self.training_config['eval_interval'] == 0:
                 eval_results = self.evaluate_snn(self.snn)
                 self.logger.info(f"Evaluation: {eval_results}")
-        
-        # Disable plasticity after training
+
         self.snn.set_plasticity(False)
         self.save_checkpoint("plasticity_final.pt")
     
     def _select_curriculum_task(self, episode: int) -> Dict:
-        """Select task based on curriculum."""
         curriculum = self.config['training']['curriculum']
         if not curriculum['enabled']:
             return np.random.choice(self.metalearner.tasks)
@@ -486,7 +433,6 @@ class MetaBrainTrainer:
         for stage in curriculum['stages']:
             total += stage['episodes']
             if episode < total:
-                # Find task matching stage
                 for task in self.metalearner.tasks:
                     if stage['name'] in task['name']:
                         return task
@@ -494,7 +440,6 @@ class MetaBrainTrainer:
         return self.metalearner.tasks[-1]
     
     def _apply_neuromodulation(self, reward: float, info: Dict):
-        """Apply dopamine/octopamine signals to modulate STDP."""
         # This would modify STDP parameters based on reward
         # Positive reward -> enhance LTP (dopamine)
         # Negative reward -> enhance LTD (punishment)
@@ -551,8 +496,7 @@ class MetaBrainTrainer:
         self.logger.info("=" * 60)
         self.logger.info("META-BRAIN TRAINING PIPELINE")
         self.logger.info("=" * 60)
-        
-        # Setup
+
         if not self.setup_connectome():
             self.logger.error("Connectome setup failed")
             return
@@ -561,28 +505,23 @@ class MetaBrainTrainer:
         self.setup_snn(rate_coded=(mode == "maml"))
         self.setup_environment()
         self.setup_metalearning()
-        
-        # Random baseline
+
         baseline = self.run_random_baseline(10)
         self.logger.info(f"Random baseline: {baseline}")
-        
-        # Initial evaluation
+
         initial_eval = self.evaluate_snn(self.snn)
         self.logger.info(f"Initial evaluation: {initial_eval}")
-        
-        # Training
+
         if mode == "maml":
             self.train_rate_snn_maml(self.training_config['max_iterations'])
         elif mode == "plasticity":
             self.train_with_plasticity(5000)
         else:
             self.logger.error(f"Unknown mode: {mode}")
-        
-        # Final evaluation
+
         final_eval = self.evaluate_snn(self.snn)
         self.logger.info(f"Final evaluation: {final_eval}")
-        
-        # Save results
+
         self.save_results({
             'baseline': baseline,
             'initial': initial_eval,
@@ -597,8 +536,7 @@ class MetaBrainTrainer:
         """Save training results."""
         import json
         path = Path(self.paths['results']) / f"results_{time.strftime('%Y%m%d_%H%M%S')}.json"
-        
-        # Convert numpy types for JSON
+
         def convert(obj):
             if isinstance(obj, (np.integer, np.floating)):
                 return float(obj)

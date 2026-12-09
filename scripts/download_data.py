@@ -29,7 +29,6 @@ def check_gsutil():
 
 
 def download_with_gsutil(source: str, dest: Path):
-    """Download using gsutil."""
     print(f"Downloading {source} -> {dest}")
     dest.parent.mkdir(parents=True, exist_ok=True)
 
@@ -46,7 +45,6 @@ def download_with_gsutil(source: str, dest: Path):
 
 
 def download_with_wget(url: str, dest: Path):
-    """Download using wget."""
     print(f"Downloading {url} -> {dest}")
     dest.parent.mkdir(parents=True, exist_ok=True)
 
@@ -105,14 +103,12 @@ def main():
         },
     }
 
-    # Check download method
     if args.method == 'gsutil':
         if not check_gsutil():
             print("gsutil not found. Install Google Cloud SDK: https://cloud.google.com/sdk")
             print("Falling back to wget...")
             args.method = 'wget'
 
-    # Determine files to download
     if 'all' in args.files:
         files_to_download = list(file_map.keys())
     else:
@@ -139,7 +135,6 @@ def main():
         if args.method == 'gsutil':
             ok = download_with_gsutil(source, dest)
         elif args.method == 'fsspec':
-            # Use fsspec for streaming download (good for Colab)
             try:
                 import fsspec
                 fs = fsspec.filesystem("gcs", token="anon")
@@ -153,7 +148,6 @@ def main():
                 print(f"  fsspec failed: {e}")
                 ok = False
         else:
-            # wget with HTTPS URL
             ok = download_with_wget(info['https'], dest)
 
         if not ok:
