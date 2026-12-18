@@ -11,7 +11,6 @@ ANN = "body-annotations-male-cns-v1.0-minconf-0.5.feather"
 NT = "body-neurotransmitters-male-cns-v1.0.feather"
 WEIGHTS = "connectome-weights-male-cns-v1.0-minconf-0.5.feather"
 
-# Rows: repeated pairs, untraced/unknown bodies, a self-loop and a zero-weight pair.
 FLAT_EDGES = pd.DataFrame({
     "body_pre":  [10, 10, 20, 30, 99, 40, 50, 10, 20, 40, 60, 10, 30],
     "body_post": [20, 30, 30, 40, 10, 98, 50, 20, 10, 50, 10, 60, 40],
@@ -58,11 +57,11 @@ def test_flat_build_accounts_for_every_row(tmp_path):
     r = g.report
     assert r.bodies_annotated == 6 and r.dropped_by_status == 1 and r.n_neurons == 5
     assert r.edge_rows_read == 13
-    assert r.dropped_unknown_pre == 2  # 99 and untraced 60
-    assert r.dropped_unknown_post == 2  # 98 and untraced 60
+    assert r.dropped_unknown_pre == 2
+    assert r.dropped_unknown_post == 2
     assert r.dropped_self_loops == 1
-    assert r.duplicate_rows_merged == 2  # repeated rows of 10->20 and 30->40
-    assert r.dropped_below_min_weight == 1  # 20->10 sums to 0
+    assert r.duplicate_rows_merged == 2
+    assert r.dropped_below_min_weight == 1
     assert r.edges_retained == 5
     assert r.accounted_rows() == r.edge_rows_read
     assert edge_dict(g) == {(10, 20): 7.0, (10, 30): 3.0, (20, 30): 1.0, (30, 40): 8.0, (40, 50): 9.0}
@@ -76,7 +75,6 @@ def test_flat_build_accounts_for_every_row(tmp_path):
 def test_min_weight_applies_to_merged_pairs(tmp_path):
     files = write_flat(tmp_path)
     g = build_connectome(files, min_weight=3, verbose=False)
-    # 10->20 has rows 5 + 2 and survives; 20->30 (1) and 20->10 (0) do not.
     assert set(edge_dict(g)) == {(10, 20), (10, 30), (30, 40), (40, 50)}
     assert g.report.dropped_below_min_weight == 2
     assert g.report.accounted_rows() == g.report.edge_rows_read
@@ -100,8 +98,8 @@ def test_neurotransmitters_join_prefers_consensus(tmp_path):
     g = build_connectome(write_flat(tmp_path), verbose=False)
     by_id = {int(b): i for i, b in enumerate(g.body_id)}
     assert g.nt_code[by_id[10]] == NT_CODES["gaba"]
-    assert g.nt_code[by_id[20]] == NT_CODES["acetylcholine"]  # consensus missing -> predicted
-    assert g.nt_code[by_id[30]] == NT_CODES["serotonin"]  # consensus 'unclear' -> predicted
+    assert g.nt_code[by_id[20]] == NT_CODES["acetylcholine"]
+    assert g.nt_code[by_id[30]] == NT_CODES["serotonin"]
     assert g.nt_code[by_id[40]] == NT_CODES["glutamate"]
     assert g.nt_confidence[by_id[50]] == pytest.approx(0.99)
     sign = g.sign()

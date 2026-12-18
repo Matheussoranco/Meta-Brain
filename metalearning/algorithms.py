@@ -1,7 +1,3 @@
-"""
-Metalearning algorithms for connectome-based agents.
-Implements MAML, Reptile, ANIL, and related algorithms for SNNs.
-"""
 
 import torch
 import torch.nn as nn
@@ -17,14 +13,13 @@ from collections import OrderedDict
 
 @dataclass
 class MetalearningConfig:
-    """Configuration for metalearning algorithms."""
     algorithm: str = "MAML"
     meta_lr: float = 0.001
     inner_lr: float = 0.01
     inner_steps: int = 5
     meta_batch_size: int = 4
     num_tasks: int = 100
-    first_order: bool = False  # FO-MAML approximation
+    first_order: bool = False
 
     spike_coding: str = "rate"
     simulation_time: float = 100.0
@@ -32,10 +27,6 @@ class MetalearningConfig:
 
 
 class MAML(nn.Module):
-    """
-    Model-Agnostic Meta-Learning for spiking neural networks.
-    Adapts synaptic weights for fast task adaptation.
-    """
 
     def __init__(self,
                  model: nn.Module,
@@ -60,10 +51,6 @@ class MAML(nn.Module):
               loss_fn: Callable,
               train_data: Tuple[torch.Tensor, torch.Tensor],
               steps: int = None) -> Tuple[nn.Module, OrderedDict]:
-        """
-        Perform inner-loop adaptation.
-        Returns adapted model (with fast weights) and the adapted parameters.
-        """
         steps = steps or self.inner_steps
 
         params = OrderedDict(self.model.named_parameters())
@@ -96,14 +83,12 @@ class MAML(nn.Module):
     def meta_update(self,
                     tasks: List[Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]],
                     loss_fn: Callable) -> Dict[str, float]:
-        """Perform meta-update across tasks."""
         meta_loss = 0.0
         task_losses = []
 
         for train_x, train_y, test_x, test_y in tasks:
             adapted_model, adapted_params = self.adapt(loss_fn, (train_x, train_y))
 
-            # Evaluate on test data using the adapted model with functional call
             buffers = OrderedDict(self.model.named_buffers())
             test_logits = torch.func.functional_call(adapted_model, (adapted_params, buffers), test_x)
             test_loss = loss_fn(test_logits, test_y)
@@ -125,10 +110,6 @@ class MAML(nn.Module):
 
 
 class Reptile(nn.Module):
-    """
-    Reptile meta-learning algorithm.
-    Simpler than MAML, moves initialization toward task solutions.
-    """
 
     def __init__(self,
                  model: nn.Module,
@@ -153,9 +134,6 @@ class Reptile(nn.Module):
               loss_fn: Callable,
               train_data: Tuple[torch.Tensor, torch.Tensor],
               steps: int = None) -> Dict[str, torch.Tensor]:
-        """
-        Perform inner-loop adaptation and return final weights.
-        """
         steps = steps or self.inner_steps
 
         inner_model = deepcopy(self.model)
@@ -175,9 +153,6 @@ class Reptile(nn.Module):
     def meta_update(self,
                     tasks: List[Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]],
                     loss_fn: Callable) -> Dict[str, float]:
-        """
-        Reptile meta-update: move init toward task solutions.
-        """
         init_weights = {name: param.clone() for name, param in self.model.named_parameters()}
 
         adapted_weights_list = []
@@ -186,7 +161,6 @@ class Reptile(nn.Module):
             adapted_weights = self.adapt(loss_fn, (train_x, train_y))
             adapted_weights_list.append(adapted_weights)
 
-        # Compute meta-gradient: move init toward average of adapted weights
         meta_grads = {}
         for name in init_weights:
             adapted_stack = torch.stack([aw[name] for aw in adapted_weights_list])
@@ -200,14 +174,10 @@ class Reptile(nn.Module):
 
         self.meta_optimizer.step()
 
-        return {'meta_loss': 0.0}  # Reptile doesn't have explicit meta-loss
+        return {'meta_loss': 0.0}
 
 
 class ANIL(nn.Module):
-    """
-    Almost No Inner Loop (ANIL).
-    Only adapts the last layer (head), keeping body fixed.
-    """
 
     def __init__(self,
                  model: nn.Module,
@@ -242,7 +212,6 @@ class ANIL(nn.Module):
               loss_fn: Callable,
               train_data: Tuple[torch.Tensor, torch.Tensor],
               steps: int = None) -> Dict[str, torch.Tensor]:
-        """Adapt only head parameters."""
         steps = steps or self.inner_steps
 
         fast_head = {name: param.clone() for name, param in self.head_params}
@@ -251,7 +220,6 @@ class ANIL(nn.Module):
         for step in range(steps):
             x, y = train_data
 
-            # Forward with fast head + fixed body using functional call
             params = OrderedDict()
             params.update(body_state)
             params.update(fast_head)
@@ -272,7 +240,6 @@ class ANIL(nn.Module):
         return all_weights
 
     def meta_update(self, tasks, loss_fn):
-        """Meta-update on body parameters."""
         init_body = {name: param.clone() for name, param in self.body_params}
 
         adapted_heads = []
@@ -281,11 +248,6 @@ class ANIL(nn.Module):
             head_only = {k: v for k, v in adapted.items() if k in dict(self.head_params)}
             adapted_heads.append(head_only)
 
-        # Body meta-gradient: MAML-style on body params
-        # For ANIL, body params don't change in inner loop, so meta-grad comes from
-        # how initial body params affect the final head after inner adaptation
-        # We compute this by doing a functional forward through the model with adapted head
-        # and getting gradients w.r.t. body params
         meta_loss = 0.0
         task_losses = []
 
@@ -313,13 +275,9 @@ class ANIL(nn.Module):
 
 
 class SNNMetalearner:
-    """
-    High-level metalearner for connectome-based SNNs.
-    Bridges between metalearning algorithms and SNN simulation.
-    """
 
     def __init__(self,
-                 snn,  # DrosophilaSNN or RateCodedSNN
+                 snn,
                  config_path: str = "config/config.yaml"):
         with open(config_path, 'r') as f:
             self.config = yaml.safe_load(f)
@@ -342,7 +300,6 @@ class SNNMetalearner:
                     motor_decoding: Callable,
                     reward_fn: Callable,
                     env_config: Dict = None) -> Dict:
-        """Create a metalearning task."""
         task = {
             'name': name,
             'sensory_mapping': sensory_mapping,
@@ -355,7 +312,6 @@ class SNNMetalearner:
         return task
 
     def generate_task_batch(self, batch_size: int = None) -> List[Dict]:
-        """Generate a batch of tasks for meta-training."""
         batch_size = batch_size or self.metalearning_config.meta_batch_size
         return np.random.choice(self.tasks, size=batch_size, replace=True).tolist()
 
@@ -363,10 +319,6 @@ class SNNMetalearner:
                       task: Dict,
                       snn,
                       num_episodes: int = 3) -> float:
-        """
-        Evaluate SNN on a task.
-        Returns average reward.
-        """
         total_reward = 0.0
 
         for ep in range(num_episodes):
@@ -387,7 +339,6 @@ class SNNMetalearner:
             reward = task['reward_fn'](decoded, env_config)
             return reward
 
-        # For spiking SNN (Brian2):
         if hasattr(snn, 'neuron_group') and hasattr(snn, 'inject_sensory_input'):
             sensory_rates = env_config.get('sensory_rates', {})
             duration = env_config.get('duration', 100.0)
@@ -402,9 +353,6 @@ class SNNMetalearner:
     def meta_train(self,
                    num_iterations: int = 1000,
                    eval_interval: int = 100) -> Dict:
-        """
-        Main meta-training loop.
-        """
         print(f"Starting meta-training for {num_iterations} iterations...")
 
         for iteration in range(num_iterations):
@@ -415,7 +363,7 @@ class SNNMetalearner:
             for task in task_batch:
                 adapted_snn = self._inner_adapt(task, self.snn)
 
-                loss = -self.evaluate_task(task, adapted_snn)  # Negative reward = loss
+                loss = -self.evaluate_task(task, adapted_snn)
                 task_losses.append(loss)
 
             meta_loss = np.mean(task_losses)
@@ -448,7 +396,6 @@ class SNNMetalearner:
             return inner_model
 
         if hasattr(snn, 'set_plasticity'):
-            # Create a copy to avoid modifying the original across tasks
             inner_snn = deepcopy(snn)
             inner_snn.set_plasticity(True)
             sensory_rates = task['env_config'].get('sensory_rates', {})
@@ -460,22 +407,11 @@ class SNNMetalearner:
         return deepcopy(snn)
 
     def _meta_update(self, task_batch: List[Dict], task_losses: List[float]):
-        # For rate-coded SNN with learnable weights (has W parameter)
         if hasattr(self.snn, 'W') and isinstance(self.snn.W, torch.nn.Parameter):
-            # The adaptation already happened in _inner_adapt via deepcopy
-            # We need to compute meta-gradients through the adaptation process
-            # This is complex for SNNs; for now, use a simple evolutionary approach
-            # that modifies the initial weights based on task performance
             
-            # Simple approach: if task loss is negative (high reward), 
-            # move weights in direction of adapted weights
-            # This would require tracking adapted models, which we don't currently do
             pass
 
         if hasattr(self.snn, 'set_plasticity'):
-            # STDP already modified weights during adaptation
-            # Meta-learning would involve modulating STDP parameters
-            # For now, we log the performance
             pass
 
     def _evaluate_heldout(self) -> float:
@@ -491,17 +427,13 @@ class SNNMetalearner:
 
 
 class DifferentiableSNN(nn.Module):
-    """
-    Differentiable spiking neural network using surrogate gradients.
-    Compatible with PyTorch autograd for MAML/Reptile.
-    """
 
     def __init__(self,
                  n_neurons: int,
                  n_inputs: int,
                  n_outputs: int,
-                 connectivity: torch.Tensor,  # (n_neurons, n_neurons) adjacency
-                 neuron_types: torch.Tensor,  # 0=excitatory, 1=inhibitory
+                 connectivity: torch.Tensor,
+                 neuron_types: torch.Tensor,
                  dt: float = 1.0,
                  tau_mem: float = 20.0,
                  tau_syn: float = 5.0,
@@ -523,8 +455,6 @@ class DifferentiableSNN(nn.Module):
         self.register_buffer('connectivity', connectivity.float())
         self.register_buffer('neuron_types', neuron_types.float())
 
-        # Learnable parameters
-        # Input weights
         self.W_in = nn.Parameter(torch.randn(n_neurons, n_inputs) * 0.1)
 
         self.W_syn = nn.Parameter(torch.ones_like(connectivity) * 0.5)
@@ -536,13 +466,11 @@ class DifferentiableSNN(nn.Module):
         self.tau_syn_param = nn.Parameter(torch.ones(n_neurons) * tau_syn)
 
     def surrogate_spike(self, v: torch.Tensor) -> torch.Tensor:
-        """Surrogate gradient for spike function."""
         return torch.sigmoid(self.surrogate_scale * (v - self.v_th))
 
     def forward(self,
-                inputs: torch.Tensor,  # (T, batch, n_inputs)
+                inputs: torch.Tensor,
                 init_state: Dict = None) -> Tuple[torch.Tensor, Dict]:
-        """Forward pass through time."""
         T, batch, _ = inputs.shape
         device = inputs.device
 
@@ -559,10 +487,8 @@ class DifferentiableSNN(nn.Module):
         spike_trains = []
 
         for t in range(T):
-            i_in = inputs[t] @ self.W_in.t()  # (batch, n_neurons)
+            i_in = inputs[t] @ self.W_in.t()
 
-            # Recurrent current
-            # Excitatory connections
             exc_mask = (self.neuron_types == 0).float()
             inh_mask = (self.neuron_types == 1).float()
 
@@ -585,8 +511,8 @@ class DifferentiableSNN(nn.Module):
             outputs.append(out)
             spike_trains.append(spikes)
 
-        outputs = torch.stack(outputs)  # (T, batch, n_outputs)
-        spike_trains = torch.stack(spike_trains)  # (T, batch, n_neurons)
+        outputs = torch.stack(outputs)
+        spike_trains = torch.stack(spike_trains)
 
         final_state = {
             'v': v,
@@ -597,10 +523,9 @@ class DifferentiableSNN(nn.Module):
         return outputs, final_state
 
     def get_firing_rates(self, spike_trains: torch.Tensor, window: int = None) -> torch.Tensor:
-        """Compute firing rates from spike trains."""
         if window is None:
             window = spike_trains.shape[0]
-        rates = spike_trains[-window:].mean(dim=0) / (self.dt / 1000.0)  # Hz
+        rates = spike_trains[-window:].mean(dim=0) / (self.dt / 1000.0)
         return rates
 
 
@@ -618,9 +543,6 @@ def create_differentiable_snn_from_connectome(graph,
     id_to_idx = {nid: i for i, nid in enumerate(all_ids)}
     n_neurons = len(all_ids)
 
-    # Dense connectivity, weights, gradients and optimizer state require O(N²)
-    # storage. This budget excludes activations and is a lower bound, not a
-    # guarantee that a particular training run fits in memory.
     if type(max_dense_bytes) is not int or max_dense_bytes <= 0:
         raise ValueError("max_dense_bytes must be a positive integer")
     required_bytes = 24 * n_neurons * n_neurons + 4 * n_neurons * (len(sensory_ids) + len(motor_ids))
@@ -633,13 +555,13 @@ def create_differentiable_snn_from_connectome(graph,
         )
 
     connectivity = torch.zeros(n_neurons, n_neurons)
-    neuron_types = torch.zeros(n_neurons)  # 0=exc, 1=inh
+    neuron_types = torch.zeros(n_neurons)
 
     for nid, meta in graph.neurons.items():
         idx = id_to_idx[nid]
         nt = meta.neurotransmitter.lower()
         if nt in ['gaba', 'glutamate', 'histamine']:
-            neuron_types[idx] = 1  # inhibitory
+            neuron_types[idx] = 1
 
     for pre, post, weight in graph.edges:
         if pre in id_to_idx and post in id_to_idx:
@@ -659,7 +581,7 @@ def create_differentiable_snn_from_connectome(graph,
         dt=sim_config['dt'],
         tau_mem=sim_config['membrane_time_constant'],
         tau_syn=sim_config['synaptic_time_constant'],
-        threshold=sim_config['default_threshold'] * -1,  # Convert to positive
+        threshold=sim_config['default_threshold'] * -1,
         reset=sim_config['default_reset'] * -1,
     )
 
@@ -672,5 +594,4 @@ def create_differentiable_snn_from_connectome(graph,
 
 
 def create_metalearner(snn, config_path: str = "config/config.yaml") -> SNNMetalearner:
-    """Factory function to create metalearner."""
     return SNNMetalearner(snn, config_path)

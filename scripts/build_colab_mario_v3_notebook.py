@@ -1,4 +1,3 @@
-"""Generate a self-contained Colab Pro notebook from the tested package sources."""
 from __future__ import annotations
 
 import hashlib

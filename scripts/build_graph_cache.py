@@ -1,12 +1,3 @@
-"""Build (or reuse) the cached connectome and print the edge-count audit.
-
-    python scripts/build_graph_cache.py --data-dir data/connectome
-    python scripts/build_graph_cache.py --data-dir data/connectome --min-weight 5 --rebuild
-
-The report accounts for every edge row read: retained, dropped (unknown or
-non-``--status`` bodies, self-loops, pairs below ``--min-weight``) or merged
-as a repeated pair. It is also written next to the cache as JSON.
-"""
 
 from __future__ import annotations
 

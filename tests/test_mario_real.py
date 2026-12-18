@@ -1,4 +1,3 @@
-"""Real NES smoke test; deliberately small, does not claim full-graph CUDA success."""
 import importlib.util
 
 import numpy as np

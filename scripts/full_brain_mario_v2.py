@@ -1,17 +1,3 @@
-"""Full-connectome Mario experiment for Meta-Brain V2.
-
-This experiment is deliberately conservative about its claim:
-
-* it refuses to run when the loaded graph is not the full MaleCNS graph;
-* the connectome is a fixed, sparse recurrent reservoir;
-* only a linear readout of the motor neurons is trained (PPO, see
-  :mod:`meta_brain.mario_rl`);
-* a run is called a success only when the post-training evaluation reaches
-  the level without a death in the requested evaluation episodes.
-
-The Colab notebook ``notebooks/colab_full_brain_mario_v2.ipynb`` runs the same
-code (it embeds ``meta_brain/mario_rl.py``); this script is the local CLI.
-"""
 
 from __future__ import annotations
 
@@ -39,7 +25,6 @@ def seed_all(seed: int) -> None:
 
 
 def load_full_connectome(data_dir: Path, min_neurons: int, min_edges: int) -> Dict[str, Any]:
-    """Load MaleCNS v1.0 with :mod:`meta_brain.graph` and build signed reservoir weights."""
     from meta_brain.graph import load_connectome
 
     graph = load_connectome(data_dir)
@@ -52,7 +37,6 @@ def load_full_connectome(data_dir: Path, min_neurons: int, min_edges: int) -> Di
     pre = graph.pre.astype(np.int64)
     post = graph.post.astype(np.int64)
     weights = np.log1p(graph.count).astype(np.float32)
-    # Normalize incoming connection energy so the full graph is numerically stable.
     indeg_sq = np.bincount(post, weights * weights, graph.n).astype(np.float32)
     weights = weights / np.sqrt(np.maximum(indeg_sq[post], 1e-6))
     weights = (weights * graph.sign()[pre]).astype(np.float32)

@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""
-Download MaleCNS connectome data from Janelia.
-
-This script downloads the v1.0 dataset files needed for Meta-Brain.
-Files are large (several GB), so this may take a while.
-
-Data source: https://male-cns.janelia.org/download/
-Official v1.0 release files:
-- body-annotations-male-cns-v1.0-minconf-0.5.feather (neuron annotations)
-- body-neurotransmitters-male-cns-v1.0.feather (neurotransmitter predictions)
-- connectome-weights-male-cns-v1.0-minconf-0.5.feather (full weighted connectome)
-"""
 
 import os
 import sys
@@ -20,7 +8,6 @@ import argparse
 
 
 def check_gsutil():
-    """Check if gsutil is available."""
     try:
         subprocess.run(['gsutil', 'version'], capture_output=True, check=True)
         return True
@@ -78,7 +65,6 @@ def main():
     data_dir = Path(args.data_dir).resolve()
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    # Official MaleCNS v1.0 file names from https://male-cns.janelia.org/download/
     base_gcs = "gs://flyem-male-cns/v1.0/connectome-data/flat-connectome"
     base_https = "https://storage.googleapis.com/flyem-male-cns/v1.0/connectome-data/flat-connectome"
 
@@ -99,7 +85,7 @@ def main():
             'gcs': f"{base_gcs}/connectome-weights-male-cns-v1.0-minconf-0.5.feather",
             'https': f"{base_https}/connectome-weights-male-cns-v1.0-minconf-0.5.feather",
             'filename': "connectome-weights-male-cns-v1.0-minconf-0.5.feather",
-            'size_mb': 1100,  # ~1.1 GB
+            'size_mb': 1100,
         },
     }
 

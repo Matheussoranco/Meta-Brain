@@ -1,9 +1,3 @@
-"""The Mario V2 notebook and script load the real MaleCNS flat-connectome format.
-
-The emulator and CUDA parts cannot run here; these tests cover the data path
-(download offline, embedded loader, signed reservoir weights) and check that
-every notebook cell at least compiles.
-"""
 
 import copy
 import importlib.util
@@ -82,7 +76,6 @@ def test_whole_notebook_runs_with_a_fake_emulator(release, monkeypatch, tmp_path
     namespace = {"__name__": "__main__"}
     for i, src in enumerate(code_sources(notebook())):
         if RUN_MARKER in src:
-            # Swap the emulator for the fake after the embedded module defined the real factory.
             namespace["make_mario_env"] = lambda *a, **k: (FakeSMB(), ["NOOP", "right", "right+A"])
         exec(compile(src, f"<mario v2 cell {i}>", "exec"), namespace)
 
@@ -106,7 +99,7 @@ def test_whole_notebook_runs_with_a_fake_emulator(release, monkeypatch, tmp_path
     assert probe["episodes"] == 4 and set(probe["scores"]) == {"goomba_dx", "goomba_near", "pipe_dx", "mario_x"}
     assert (out / "mario_probe.png").stat().st_size > 0 and (out / "mario_probe.json").stat().st_size > 0
     layers = [r["layer"] for r in namespace["LAYER_PROBE"]["layers"]]
-    assert layers == ["ol_sensory", "ol_intrinsic", "cb_intrinsic", "descending_neuron"]  # no visual_projection here
+    assert layers == ["ol_sensory", "ol_intrinsic", "cb_intrinsic", "descending_neuron"]
     assert (out / "mario_layer_probe.png").stat().st_size > 0
     sweep = namespace["SWEEP"]
     assert {r["config"] for r in sweep["rows"]} == {"gain=0.5,input=1", "gain=1.6,input=1"}
@@ -117,7 +110,7 @@ def test_whole_notebook_runs_with_a_fake_emulator(release, monkeypatch, tmp_path
 def test_notebook_data_path_on_real_format(release):
     ns = run_data_cells(notebook())
     info = ns["GRAPH_INFO"]
-    assert info["neurons"] == 560  # Traced bodies only
+    assert info["neurons"] == 560
     acct = info["edge_accounting"]
     assert acct["dropped_by_status"] == 40
     assert acct["duplicate_rows_merged"] > 0
@@ -128,7 +121,6 @@ def test_notebook_data_path_on_real_format(release):
     assert len(ew) == len(pre) == len(post) == info["edges"]
     sign = ns["graph"].sign()
     np.testing.assert_array_equal(np.sign(ew), sign[pre])
-    # Incoming energy is normalized to 1 for every neuron with inputs.
     energy = np.bincount(post, ew.astype(np.float64) ** 2, info["neurons"])
     np.testing.assert_allclose(energy[energy > 0], 1.0, rtol=1e-4)
 

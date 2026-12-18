@@ -1,24 +1,3 @@
-"""Null-model graphs for the connectome controls (milestone M0).
-
-Each generator returns new ``(pre, post, count)`` arrays with the same number
-of neurons and, as far as possible, the same number of edges as the input.
-Signs live on neurons (via the presynaptic NT), so they are preserved
-automatically by any generator that keeps the presynaptic endpoint of an edge.
-
-* :func:`degree_preserving_shuffle` permutes postsynaptic endpoints across all
-  edges: every neuron keeps its exact in- and out-degree, and its out-strength.
-* :func:`type_preserving_shuffle` rewires only within a ``(pre_type,
-  post_type)`` block, by repeated edge swaps: the type-to-type connectivity
-  table and each neuron's per-block degrees are kept; only individual wiring
-  (e.g. retinotopy) is destroyed. Every swap keeps the graph simple.
-* :func:`random_sparse_graph` keeps N, E and the weight multiset but nothing
-  else.
-
-The degree-preserving shuffle and the random graph create some self-loops and
-duplicate edges. They are repaired with degree-preserving swaps; whatever
-cannot be repaired within ``max_rounds`` is dropped (self-loops) or merged
-(duplicates) and reported in :class:`ShuffleReport`.
-"""
 
 from __future__ import annotations
 
@@ -58,13 +37,6 @@ def _bad_edges(pre: np.ndarray, post: np.ndarray, n: int) -> np.ndarray:
 
 def _repair(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
             rng: np.random.Generator, max_rounds: int) -> tuple[np.ndarray, int]:
-    """Swap the postsynaptic endpoint of bad edges with random edges of the same group.
-
-    A swap between two edges of the same group preserves every per-group in-
-    and out-degree, so the repair never breaks the shuffle's invariants. A swap
-    is only accepted when both resulting edges are new and not self-loops, so
-    the number of bad edges never increases.
-    """
     pre64 = pre.astype(np.int64)
     post = post.astype(np.int64)
     order = np.argsort(group, kind="stable")
@@ -81,8 +53,6 @@ def _repair(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
             i = np.minimum(np.searchsorted(existing, k), len(existing) - 1)
             return existing[i] == k
 
-        # Hub-to-hub duplicates rarely find a valid partner at random, so try
-        # several candidates per bad edge and keep the first valid one.
         c = int(np.clip((1 << 20) // len(bad), 4, 512))
         bb = np.repeat(bad, c)
         gg = gpos[bb]
@@ -94,8 +64,6 @@ def _repair(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
         b = bad[has]
         p = pp.reshape(len(bad), c)[has, valid[has].argmax(axis=1)]
 
-        # Every edge may take part in at most one swap per round, and two
-        # accepted swaps must not create the same edge.
         _, first = np.unique(np.concatenate([b, p]), return_index=True)
         once = np.zeros(2 * len(b), dtype=bool)
         once[first] = True
@@ -108,8 +76,6 @@ def _repair(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
         ok = ~(clash[: len(b)] | clash[len(b):])
         b, p = b[ok], p[ok]
         post[b], post[p] = post[p], post[b].copy()
-        # No valid partner among hundreds of candidates for several rounds: the
-        # leftovers are (almost surely) infeasible within their block.
         stalled = stalled + 1 if len(b) == 0 else 0
         if stalled >= 5:
             break
@@ -139,21 +105,11 @@ def degree_preserving_shuffle(pre: np.ndarray, post: np.ndarray, count: np.ndarr
 
 def _swap_sweeps(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
                  rng: np.random.Generator, sweeps: int) -> tuple[np.ndarray, int]:
-    """Edge-swap rewiring: exchange postsynaptic endpoints of random edge pairs in the same group.
-
-    Each sweep pairs every edge with a random partner of its group and accepts
-    the swaps whose two new edges are neither self-loops nor already present
-    (and do not collide with another accepted swap). The graph stays simple and
-    every per-group in- and out-degree is preserved after every sweep, so no
-    repair is needed.
-    """
     pre64 = pre.astype(np.int64)
     post = post.astype(np.int64)
     accepted = 0
     if len(pre) < 2:
         return post.astype(np.int32), 0
-    # Group id in the high bits, a fresh random number in the low bits: one argsort
-    # gives a random order within every group.
     g_hi = np.unique(group, return_inverse=True)[1].astype(np.int64) << 31
     for _ in range(sweeps):
         order = np.argsort(g_hi | rng.integers(0, 1 << 31, len(pre)), kind="stable")
@@ -183,14 +139,6 @@ def _swap_sweeps(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
 def type_preserving_shuffle(pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: int,
                             cell_type: np.ndarray, seed: int | None = None,
                             sweeps: int = 10) -> tuple[Edges, ShuffleReport]:
-    """Rewire within ``(pre_type, post_type)`` blocks by repeated edge swaps.
-
-    Permute-then-repair does not scale here: the real connectome has millions
-    of small, dense type-pair blocks where a random permutation creates many
-    duplicates that no swap can fix. Swapping keeps the graph valid at every
-    step instead. Dense blocks simply accept few swaps, which shows up as a
-    higher ``overlap with the original`` rather than as dropped edges.
-    """
     rng = np.random.default_rng(seed)
     n_types = int(cell_type.max()) + 1 if len(cell_type) else 1
     group = cell_type[pre].astype(np.int64) * n_types + cell_type[post].astype(np.int64)
@@ -202,7 +150,6 @@ def type_preserving_shuffle(pre: np.ndarray, post: np.ndarray, count: np.ndarray
 
 def random_sparse_graph(n: int, e: int, count: np.ndarray, seed: int | None = None,
                         max_rounds: int = 100) -> tuple[Edges, ShuffleReport]:
-    """Uniform random directed graph with ``e`` edges and a permuted weight multiset."""
     rng = np.random.default_rng(seed)
     pre = rng.integers(0, n, e, dtype=np.int64)
     post = rng.integers(0, n, e, dtype=np.int64)

@@ -1,4 +1,3 @@
-"""Local/remote CLI for the same restartable experiment shipped in the Colab notebook."""
 from pathlib import Path
 import argparse
 import sys

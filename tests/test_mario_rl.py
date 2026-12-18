@@ -1,4 +1,3 @@
-"""meta_brain.mario_rl with a fake NES environment (the emulator is not needed)."""
 
 import shutil
 import subprocess
@@ -59,7 +58,7 @@ def test_runner_frame_skip_records_and_sums_reward():
     runner.reset(record=True)
     _, reward, done, info = runner.step(1)
     assert reward == 4.0 and not done
-    assert len(runner.frames) == 1 + 4  # reset frame + skipped frames
+    assert len(runner.frames) == 1 + 4
     assert runner.best_x == 44
 
 
@@ -72,7 +71,7 @@ def test_runner_cuts_stuck_episodes_and_flags_death():
         steps += 1
     assert info["truncated"] and not info["died"]
     assert runner.episode_summary()["max_x"] == 50
-    assert steps == 3 + 3  # 10 frames of progress (3 agent steps), then 3 stuck steps
+    assert steps == 3 + 3
 
     runner = MarioRunner(FakeMario(die_at=6), frame_skip=4, noop_max=0)
     runner.reset()
@@ -93,13 +92,13 @@ def test_noop_starts_vary_between_episodes():
 
 def test_encode_frame_crops_hud_and_adds_motion():
     frame = np.zeros((240, 256, 3), np.uint8)
-    frame[:32] = 255  # HUD only
+    frame[:32] = 255
     code, small = encode_frame(frame, size=(8, 8))
     assert code.shape == (128,) and np.allclose(small, -1.0)
     moved = frame.copy()
     moved[100:140, 100:140] = 255
     code2, _ = encode_frame(moved, small, size=(8, 8))
-    assert np.abs(code2[64:]).sum() > 0  # frame difference sees the change
+    assert np.abs(code2[64:]).sum() > 0
 
 
 def test_reservoir_responds_to_input_and_keeps_shapes():
@@ -202,7 +201,7 @@ def test_visual_input_modes():
     c3a, _ = clock(frame_a, None, 3)
     c3b, _ = clock(frame_b, None, 3)
     c4, _ = clock(frame_a, None, 4)
-    np.testing.assert_array_equal(c3a, c3b)  # depends on the step, not on the screen
+    np.testing.assert_array_equal(c3a, c3b)
     assert not np.array_equal(c3a, c4)
     np.testing.assert_array_equal(c3a, VisualInput("clock", (8, 8), seed=1)(None, None, 3)[0])
     real = VisualInput("real", (8, 8))

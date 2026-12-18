@@ -1,16 +1,3 @@
-"""Generate ``notebooks/colab_m0_m1_infrastructure.ipynb`` and sync embedded code.
-
-The notebook is self-contained (no repository clone): the library code of
-``meta_brain/graph.py``, ``shuffle.py``, ``sparse_ops.py`` and
-``benchmark.py`` is embedded verbatim into code cells, minus the package-relative
-imports. Regenerate after changing any of them:
-
-    python scripts/build_colab_m0_m1_notebook.py
-
-It also refreshes, in place, every ``# --- embedded from meta_brain/<name>.py ---``
-cell of the hand-written notebooks in ``SYNCED_NOTEBOOKS`` (the Mario V2 notebook).
-``tests/test_colab_notebook.py`` fails when any committed notebook is stale.
-"""
 
 from __future__ import annotations
 
@@ -22,7 +9,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOK = ROOT / "notebooks" / "colab_m0_m1_infrastructure.ipynb"
 MODULES = ("graph", "shuffle", "sparse_ops", "benchmark")
-# Hand-written notebooks whose embedded-module cells are refreshed in place.
 SYNCED_NOTEBOOKS = (ROOT / "notebooks" / "colab_full_brain_mario_v2.ipynb",)
 
 _STRIP = re.compile(r"^[ \t]*from (__future__|\.\w*) import [^\n]*\n", re.MULTILINE)
@@ -716,7 +702,6 @@ def code_cells(nb: dict) -> list:
 
 
 def sync_embedded(nb: dict) -> bool:
-    """Refresh every ``# --- embedded from meta_brain/<name>.py ---`` cell in place."""
     changed = False
     for cell in nb["cells"]:
         if cell["cell_type"] != "code":

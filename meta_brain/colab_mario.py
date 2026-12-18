@@ -1,4 +1,3 @@
-"""Shared Colab/CLI preparation; no full dataset or GPU is needed to import it."""
 from __future__ import annotations
 
 import gc
@@ -33,7 +32,6 @@ DATA_BASE = "https://storage.googleapis.com/flyem-male-cns/v1.0/connectome-data/
 
 
 def fetch_data(data_dir, persistent_dir=None, log=print):
-    """Stream each download, check length and Feather readability before atomic promotion."""
     import requests
     from pyarrow import feather
 
@@ -45,7 +43,6 @@ def fetch_data(data_dir, persistent_dir=None, log=print):
     for name in DATA_FILES:
         path = local / name
         if path.exists():
-            # memory_map avoids loading the ~1 GB file just to verify its schema.
             feather.read_table(path, columns=[], memory_map=True)
             continue
         tmp = path.with_name(path.name + ".part")
@@ -87,7 +84,6 @@ def prepare_brain(data_dir, cache_dir, out_dir, cfg, device="cuda", min_neurons=
         raise RuntimeError("Select a GPU runtime in Colab, then run all cells again")
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("ffmpeg is required for playable H.264 videos; run the installation cell")
-    # The real emulator is tested BEFORE the expensive graph build.
     env, actions = make_mario_env()
     try:
         env.reset()
@@ -105,7 +101,6 @@ def prepare_brain(data_dir, cache_dir, out_dir, cfg, device="cuda", min_neurons=
     info = {"neurons": graph.n, "edges": graph.e, "visual_sensory": len(visual), "motor": len(motor),
             "graph_id": graph_id, "load_report": asdict(graph.report)}
     log(graph.report.summary())
-    # Existing runs keep their original batch, BPTT and architecture across GPU changes.
     latest = Path(out_dir) / "latest.pt"
     if latest.exists():
         saved = torch.load(latest, map_location="cpu", weights_only=True)

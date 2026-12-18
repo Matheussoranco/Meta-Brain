@@ -1,4 +1,3 @@
-"""Bounded recurrent training, cutoff bootstrapping and persistent Colab resume."""
 import importlib.util
 import json
 import os
@@ -54,7 +53,6 @@ def test_gradients_reach_vision_and_internal_dynamics():
         assert stats["grad_norm"] > 0
         assert any(k.startswith("encoder") for k in changed)
         assert {"recurrent", "decay", "input_scale"} <= changed
-        # No edge-sized learned parameter or direct visual-to-action head.
         assert all(p.numel() != model.structure.e for p in model.parameters())
     finally:
         collector.close()
@@ -63,7 +61,7 @@ def test_gradients_reach_vision_and_internal_dynamics():
 def test_time_limit_bootstraps_but_death_does_not():
     rewards = torch.tensor([[1., 1.], [1., 1.]])
     values = torch.zeros_like(rewards)
-    next_values = torch.tensor([[0., 10.], [0., 0.]])  # death versus timeout terminal value
+    next_values = torch.tensor([[0., 10.], [0., 0.]])
     dones = torch.tensor([[True, True], [False, False]])
     adv, ret = generalized_advantages(rewards, values, next_values, dones, .9, .95)
     assert ret[0].tolist() == [1., 10.]
@@ -131,8 +129,6 @@ def test_v3_notebook_runs_all_cells_offline(tmp_path):
     data.mkdir()
     write_small_release(data)
     gen = notebook_generator()
-    # A subprocess prevents the notebook's self-contained package installation
-    # from replacing modules imported by the rest of the test suite.
     script = tmp_path / "run_notebook.py"
     script.write_text('''import sys, json, torch
 torch.set_num_threads(1)

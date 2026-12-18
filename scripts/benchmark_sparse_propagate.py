@@ -1,23 +1,3 @@
-"""Milestone M1 benchmark: BPTT through the full connectome with SparsePropagate.
-
-Runs the planned layer-1 workload (see :mod:`meta_brain.benchmark`) and
-reports time and peak memory for the custom operator versus the
-plain-autograd gather/scatter reference.
-
-Examples::
-
-    # Synthetic graph at MaleCNS (Traced) scale, no data needed
-    python scripts/benchmark_sparse_propagate.py --frames 4 --micro-steps 8 --batch 8
-
-    # Real connectome (built and cached on first use)
-    python scripts/benchmark_sparse_propagate.py --data-dir data/connectome
-
-    # Both operators, each in a fresh process so peak memory is clean
-    python scripts/benchmark_sparse_propagate.py --sweep --out results/benchmarks/m1.json
-
-Go criterion for M1: on CUDA, ``--micro-steps 8 --batch 8 --frames 16`` with
-per-frame checkpointing stays under 16 GB.
-"""
 
 from __future__ import annotations
 
@@ -35,7 +15,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from meta_brain.benchmark import bptt_workload, prepare_tensors, synthetic_graph  # noqa: E402
 
-# MaleCNS v1.0 with status == Traced: 165,122 neurons, 25,563,096 edges (measured on Colab).
 DEFAULT_NEURONS = 165_122
 DEFAULT_EDGES = 25_563_096
 

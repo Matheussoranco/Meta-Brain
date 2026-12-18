@@ -1,6 +1,3 @@
-"""
-Tests for Meta-Brain components.
-"""
 
 import pytest
 import numpy as np
@@ -110,9 +107,9 @@ class TestMetalearning:
         n_outputs = 5
 
         connectivity = torch.rand(n_neurons, n_neurons)
-        connectivity = (connectivity > 0.9).float()  # Sparse
+        connectivity = (connectivity > 0.9).float()
         neuron_types = torch.zeros(n_neurons)
-        neuron_types[80:] = 1  # Last 20 inhibitory
+        neuron_types[80:] = 1
         
         snn = DifferentiableSNN(
             n_neurons=n_neurons,
@@ -147,7 +144,6 @@ class TestIntegration:
         assert 'training' in config
     
     def test_imports(self):
-        # Test direct imports from modules instead of package
         from connectome.loader import ConnectomeLoader
         from simulator.snn import DrosophilaSNN, RateCodedSNN
         from metalearning.algorithms import MAML, Reptile, DifferentiableSNN
@@ -159,7 +155,6 @@ class TestIntegration:
         assert Reptile is not None
         assert DifferentiableSNN is not None
         
-        # Skip environment imports (requires gymnasium, nes-py)
 
 
 if __name__ == '__main__':

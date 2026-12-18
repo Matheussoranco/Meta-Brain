@@ -1,15 +1,9 @@
-"""
-Meta-Brain: Metalearning on Drosophila Connectome for Mario Bros
-"""
 
 from importlib import import_module
 
 __version__ = "0.1.0"
 __author__ = "Matheus Soranço"
 
-# The legacy modules live at the repo root level, not inside meta_brain/. They
-# are imported lazily so that ``import meta_brain.graph`` does not pull in
-# Brian2, Gymnasium or the Mario environment.
 _LAZY = {
     'ConnectomeLoader': 'connectome.loader',
     'create_default_loader': 'connectome.loader',

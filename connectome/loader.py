@@ -1,7 +1,3 @@
-"""
-Connectome data loading and processing for Drosophila Male CNS.
-Interfaces with neuPrint and local data files.
-"""
 
 import os
 import json
@@ -15,7 +11,6 @@ import yaml
 
 @dataclass
 class NeuronMetadata:
-    """Metadata for a single neuron from the connectome."""
     body_id: int
     type: str
     instance: str
@@ -40,7 +35,6 @@ class NeuronMetadata:
 
 @dataclass
 class Synapse:
-    """Single synaptic connection."""
     pre_id: int
     post_id: int
     x: float
@@ -52,9 +46,8 @@ class Synapse:
 
 @dataclass
 class ConnectomeGraph:
-    """Graph representation of the connectome."""
     neurons: Dict[int, NeuronMetadata]
-    edges: List[Tuple[int, int, float]]  # (pre, post, weight)
+    edges: List[Tuple[int, int, float]]
     adjacency: Dict[int, List[Tuple[int, float]]] = field(default_factory=dict)
     reverse_adjacency: Dict[int, List[Tuple[int, float]]] = field(default_factory=dict)
 
@@ -69,23 +62,18 @@ class ConnectomeGraph:
             self.reverse_adjacency[post].append((pre, weight))
 
     def get_inputs(self, neuron_id: int) -> List[Tuple[int, float]]:
-        """Get all presynaptic partners."""
         return self.reverse_adjacency.get(neuron_id, [])
 
     def get_outputs(self, neuron_id: int) -> List[Tuple[int, float]]:
-        """Get all postsynaptic partners."""
         return self.adjacency.get(neuron_id, [])
 
     def get_neurons_by_type(self, neuron_type: str) -> List[int]:
-        """Get all neuron IDs matching a type."""
         return [nid for nid, meta in self.neurons.items() if meta.type == neuron_type]
 
     def get_neurons_by_superclass(self, superclass: str) -> List[int]:
-        """Get all neuron IDs matching a superclass."""
         return [nid for nid, meta in self.neurons.items() if meta.superclass == superclass]
 
     def get_sensory_neurons(self) -> List[int]:
-        """Get all sensory neuron IDs (MaleCNS v1.0 superclasses)."""
         sensory_superclasses = ["ol_sensory", "cb_sensory", "vnc_sensory", "sensory_ascending"]
         ids = []
         for sc in sensory_superclasses:
@@ -93,7 +81,6 @@ class ConnectomeGraph:
         return ids
 
     def get_motor_neurons(self) -> List[int]:
-        """Get all motor neuron IDs (MaleCNS v1.0 superclasses)."""
         motor_superclasses = ["descending_neuron", "vnc_motor", "cb_motor"]
         ids = []
         for sc in motor_superclasses:
@@ -101,13 +88,11 @@ class ConnectomeGraph:
         return ids
 
     def get_modulatory_neurons(self) -> List[int]:
-        """Get all modulatory neuron IDs by neurotransmitter."""
         modulatory_nts = {"dopamine", "octopamine", "serotonin"}
         return [nid for nid, meta in self.neurons.items() if meta.neurotransmitter in modulatory_nts]
 
 
 class ConnectomeLoader:
-    """Load and process Drosophila connectome data."""
 
     def __init__(self, config_path: str = "config/config.yaml"):
         with open(config_path, 'r') as f:
@@ -118,10 +103,9 @@ class ConnectomeLoader:
         self.data_path.mkdir(parents=True, exist_ok=True)
 
         self._graph: Optional[ConnectomeGraph] = None
-        self._neuron_index: Dict[str, int] = {}  # type -> index
+        self._neuron_index: Dict[str, int] = {}
 
     def load_from_neuprint(self, token: str, dataset: str = None) -> ConnectomeGraph:
-        """Load connectome from neuPrint API."""
         try:
             from neuprint import Client, fetch_neurons, fetch_synapses
         except ImportError:
@@ -142,7 +126,6 @@ class ConnectomeLoader:
                         meta_path: str = None,
                         edgelist_path: str = None,
                         synapses_path: str = None) -> ConnectomeGraph:
-        """Load connectome from local Feather/Parquet files."""
         meta_path = meta_path or self.data_path / "malecns_meta.feather"
         edgelist_path = edgelist_path or self.data_path / "malecns_simple_edgelist.feather"
 
@@ -200,7 +183,6 @@ class ConnectomeLoader:
                      neuron_ids: List[int],
                      include_presynaptic: int = 1,
                      include_postsynaptic: int = 1) -> ConnectomeGraph:
-        """Extract a subgraph around specified neurons."""
         if self._graph is None:
             raise ValueError("No graph loaded. Call load_from_files() or load_from_neuprint() first.")
 
@@ -230,7 +212,6 @@ class ConnectomeLoader:
                                   sensory_types: List[str] = None,
                                   motor_types: List[str] = None,
                                   max_interneuron_layers: int = 3) -> ConnectomeGraph:
-        """Extract sensorimotor pathway subgraph."""
         if self._graph is None:
             raise ValueError("No graph loaded.")
 
@@ -282,7 +263,6 @@ class ConnectomeLoader:
         return ConnectomeGraph(neurons=sub_neurons, edges=sub_edges)
 
     def get_dimorphic_hotspot_subgraph(self) -> ConnectomeGraph:
-        """Extract the dimorphic hotspot circuit from the paper."""
         if self._graph is None:
             raise ValueError("No graph loaded.")
 
@@ -293,11 +273,9 @@ class ConnectomeLoader:
 
         print(f"Found {len(hotspot_ids)} dimorphic hotspot neurons")
 
-        # Expand 2 hops in each direction
         return self.get_subgraph(hotspot_ids, include_presynaptic=2, include_postsynaptic=2)
 
     def export_for_simulation(self, graph: ConnectomeGraph, output_path: str):
-        """Export graph in format suitable for SNN simulation."""
         output_path = Path(output_path)
         output_path.mkdir(parents=True, exist_ok=True)
 
@@ -341,5 +319,4 @@ class ConnectomeLoader:
 
 
 def create_default_loader(config_path: str = "config/config.yaml") -> ConnectomeLoader:
-    """Factory function to create a ConnectomeLoader with default config."""
     return ConnectomeLoader(config_path)

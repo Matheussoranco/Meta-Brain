@@ -1,10 +1,3 @@
-"""Full-connectome recurrent PPO, with bounded BPTT and restartable Colab runs.
-
-V2 remains the frozen-reservoir baseline. V3 trains a visual encoder, cell-type
-input/recurrent gains, biases and time constants, and nonlinear motor heads.
-The signed edges and topology stay fixed; there is no image-to-action bypass.
-Resume restores training, not the emulator's exact in-flight trajectories.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -67,7 +60,6 @@ class FullBrainConfig:
 
 
 def graph_fingerprint(graph: ConnectomeArrays) -> str:
-    """Content identity; a same-size but shuffled graph must not load a checkpoint."""
     h = hashlib.sha256()
     for a in (graph.body_id, graph.pre, graph.post, graph.count, graph.nt_code,
               graph.cell_type, graph.superclass):
@@ -86,20 +78,12 @@ def reservoir_weights(graph: ConnectomeArrays) -> np.ndarray:
 
 
 class TrainableBrain(nn.Module):
-    """All visual information must traverse the sparse biological graph.
-
-    Cell-type parameters modulate neuron dynamics rather than creating E-sized
-    trainable weights. The N x B activations dominate the BPTT tape, not E x B.
-    The fixed latent-to-sensory basis is compact (64 x sensory, not 2048 x sensory).
-    It is not claimed to be a biological retinotopic map.
-    """
     def __init__(self, structure: SparseStructure, weights, sensory, motor, cell_type,
                  n_actions: int, cfg: FullBrainConfig):
         super().__init__()
         cfg.validate()
         self.structure, self.cfg, self.n_actions = structure, cfg, n_actions
         device = structure.device
-        # Constant graph tensors are rebuilt from fingerprinted data on resume.
         for name, a, dtype in (("weights", weights, torch.float32), ("sensory", sensory, torch.long),
                                ("motor", motor, torch.long), ("types", cell_type, torch.long)):
             self.register_buffer(name, torch.as_tensor(a, dtype=dtype, device=device), persistent=False)
@@ -113,9 +97,8 @@ class TrainableBrain(nn.Module):
             nn.Conv2d(2, 16, 5, stride=2, padding=2), nn.ELU(),
             nn.Conv2d(16, 32, 3, stride=2, padding=1), nn.ELU(),
             nn.Flatten(), nn.Linear(32 * 8 * 8, cfg.latent), nn.Tanh())
-        # 0 < recurrence < .9; .2 < decay < .95; .25 < input gain < 4.
         self.recurrent = nn.Parameter(torch.full((n_types,), math.log(0.5 / 0.4)))
-        self.decay = nn.Parameter(torch.full((n_types,), math.log(0.5 / 0.25)))  # initial .7
+        self.decay = nn.Parameter(torch.full((n_types,), math.log(0.5 / 0.25)))
         self.input_scale = nn.Parameter(torch.full((n_types,), math.log(0.75 / 3.0)))
         self.bias = nn.Parameter(torch.zeros(n_types))
         self.motor_norm = nn.LayerNorm(len(self.motor), eps=1e-8)
@@ -135,7 +118,7 @@ class TrainableBrain(nn.Module):
     def forward(self, images, state):
         code = self.encoder(images)
         if self.cfg.vision == "zero":
-            code = code * 0  # blind control; learned intrinsic dynamics may still form a clock
+            code = code * 0
         scale = .25 + 3.75 * torch.sigmoid(self.input_scale[self.types[self.sensory]])
         drive = torch.zeros_like(state).index_add(0, self.sensory, (code @ self.projection).t() * scale[:, None])
         gain = .9 * torch.sigmoid(self.recurrent[self.types])[:, None]
@@ -197,8 +180,6 @@ class RecurrentCollector:
                     encoded = self.encode(i, runner.reset())
                 next_images.append(encoded)
                 cutoffs.append(bool(done and not terminated[-1]))
-            # Reuse the next step's value for continuing transitions; evaluate only
-            # time-limit/stuck terminal observations separately (never the reset frame).
             bootstrap = torch.zeros(cfg.n_envs, device=device)
             ids = np.flatnonzero(cutoffs)
             if len(ids):
@@ -224,7 +205,6 @@ class RecurrentCollector:
 
 
 def generalized_advantages(rewards, values, next_values, dones, gamma, lam):
-    """next_values is zero for deaths, terminal value for time limits, next value otherwise."""
     adv, running = torch.zeros_like(values), torch.zeros_like(values[0])
     for t in reversed(range(len(rewards))):
         delta = rewards[t] + gamma * next_values[t] - values[t]
@@ -234,7 +214,6 @@ def generalized_advantages(rewards, values, next_values, dones, gamma, lam):
 
 
 def ppo_update(model, optimizer, data, cfg):
-    """Shuffle contiguous sequences, never timesteps; differentiate through the brain."""
     adv = data["advantages"]
     adv = (adv - adv.mean()) / (adv.std(unbiased=False) + 1e-8)
     stats = []
@@ -266,7 +245,6 @@ def ppo_update(model, optimizer, data, cfg):
             loss.backward()
             norm = nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm, error_if_nonfinite=True)
             kl = float(((ratio - 1) - logratio).mean().detach())
-            # Stop before applying an update already outside the KL trust region.
             if kl > cfg.target_kl:
                 optimizer.zero_grad(set_to_none=True)
                 return _mean_stats(stats)
@@ -281,7 +259,6 @@ def _mean_stats(rows):
 
 @torch.no_grad()
 def evaluate_brain(model, factory, cfg, episodes, seed, greedy=True, record=False, vision_mode=None):
-    """Fresh seeded starts for matched before/after and held-out final evaluation."""
     runner = MarioRunner(factory(), cfg.frame_skip, cfg.noop_max, cfg.stuck_steps, cfg.max_steps,
                          seed, record_stride=cfg.frame_skip)
     vision = VisualInput(vision_mode or cfg.vision, seed=cfg.seed)
@@ -351,7 +328,6 @@ def load_checkpoint(path, model, optimizer, cfg, graph_id):
 
 
 def preflight(model, cfg):
-    """Actual forward/backward on the loaded full graph, before a long run."""
     if model.device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(model.device)
     state = model.initial_state(cfg.n_envs)
@@ -365,7 +341,6 @@ def preflight(model, cfg):
         raise FloatingPointError("Preflight produced a nonfinite gradient")
     if not any(g > 0 for k, g in grads.items() if k.startswith("encoder")):
         raise RuntimeError("No visual gradient reaches the action head through this graph/BPTT window")
-    # Include Adam's two moment buffers in the measured budget, without changing weights.
     probe_optimizer = torch.optim.Adam(model.parameters(), lr=0)
     probe_optimizer.step()
     model.zero_grad(set_to_none=True)
@@ -377,7 +352,6 @@ def preflight(model, cfg):
 
 
 def run_full_brain(model, factory: Callable, cfg, out_dir, graph_id, resume=True, log=print):
-    """Persistent last/best checkpoints, bounded session time, independent final evaluation."""
     cfg.validate()
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -393,7 +367,6 @@ def run_full_brain(model, factory: Callable, cfg, out_dir, graph_id, resume=True
     elif not (out / "pre_eval.json").exists():
         before, _ = evaluate_brain(model, factory, cfg, cfg.validation_episodes, cfg.seed + 100_000)
         atomic_json(out / "pre_eval.json", before)
-    # An update=0 checkpoint makes the first session recoverable too.
     save_checkpoint(latest, model, optimizer, cfg, graph_id, first, history, best_key)
     collector = RecurrentCollector(model, factory, cfg, seed_offset=first * cfg.n_envs)
     started, completed, stop_reason = time.monotonic(), first, "update_target"
@@ -424,7 +397,6 @@ def run_full_brain(model, factory: Callable, cfg, out_dir, graph_id, resume=True
                     best_key = key
                     save_checkpoint(best_path, model, optimizer, cfg, graph_id, completed, history, best_key)
                     atomic_json(out / "best_validation.json", result)
-                # Persist best_key in latest even if eval/checkpoint periods differ.
                 save_checkpoint(latest, model, optimizer, cfg, graph_id, completed, history, best_key)
             if completed == 1 or completed % cfg.checkpoint_every == 0:
                 log(f"update {completed}/{cfg.updates} steps={row['agent_steps']:,} "
@@ -435,8 +407,6 @@ def run_full_brain(model, factory: Callable, cfg, out_dir, graph_id, resume=True
         raise
     finally:
         collector.close()
-    # Final RNG seeds differ from validation. Finite no-op offsets may overlap;
-    # this is evaluation on the same stage, not held-out-level generalization.
     selected = best_path if best_path.exists() else latest
     selected_ck = load_checkpoint(selected, model, None, cfg, graph_id)
     greedy, frames = evaluate_brain(model, factory, cfg, cfg.final_episodes, cfg.seed + 200_000, record=True)

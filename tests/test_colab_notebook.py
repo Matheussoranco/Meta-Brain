@@ -1,4 +1,3 @@
-"""The Colab M0/M1 notebook is generated from meta_brain/*.py and must run end to end."""
 
 import importlib.util
 import json
@@ -49,7 +48,6 @@ def write_small_release(data_dir: Path, n=600, pairs=6000, seed=0):
     pre = rng.choice(n, pairs, p=w_out / w_out.sum())
     post = rng.choice(n, pairs, p=w_in / w_in.sum())
     weight = rng.geometric(0.2, pairs)
-    # Repeat some pairs on extra rows to exercise duplicate merging.
     split = rng.random(pairs) < 0.3
     pre = np.concatenate([pre, pre[split]])
     post = np.concatenate([post, post[split]])

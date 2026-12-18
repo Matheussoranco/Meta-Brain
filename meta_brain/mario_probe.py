@@ -1,32 +1,3 @@
-"""Linear probe: is the game's visual layout decodable from motor-neuron activity?
-
-Runs before (and independently of) any RL. A scripted policy walks right with
-random jumps through World 1-1. At every agent step the same frame sequence
-drives the frozen connectome reservoir twice, as two batch columns:
-
-* ``motor_real``: motor activity with the real visual input;
-* ``motor_clock``: motor activity with the ``clock`` input (a code that
-  depends only on the step since reset, see :class:`VisualInput`), the
-  blind control.
-
-Ground truth comes from the emulator's RAM (``smb_labels``): Mario's level x,
-the distance to the nearest Goomba ahead and the distance to the next pipe.
-Ridge regressions, cross-validated by episode, decode each target from
-
-* ``visual_code``: the encoded frame itself (the ceiling: is it in the input?);
-* ``motor_real`` and ``motor_clock`` (does vision reach the motor neurons?);
-* ``time``: one-hot bins of the step since reset (what elapsed time alone explains).
-
-:func:`run_layer_probe` repeats the real-vs-clock comparison for each layer of
-the visual pathway (:data:`VISUAL_PATHWAY`) to locate where the screen stops
-being decodable.
-
-If ``motor_real`` decodes the Goomba or pipe distance no better than
-``motor_clock``, visual information is not reaching the readout, and RL on the
-readout cannot use it. Since 1-1 is deterministic, distance to the next pipe is
-partly predictable from time; the Goomba distance and the ``motor_clock``
-control are what separate seeing from counting.
-"""
 
 from __future__ import annotations
 
@@ -37,20 +8,13 @@ import torch
 
 from .mario_rl import ConnectomeReservoir, MarioRunner, VisualInput
 
-# World 1-1 pipe left edges in level pixels. 608, 736 and 912 match where agents
-# get stuck (x = 594, 722, 898: the pipe edge minus Mario's width).
 PIPES_1_1 = (448, 608, 736, 912, 2608, 2864)
 GOOMBA = 0x06
-MAX_DX = 256.0  # one screen ahead
+MAX_DX = 256.0
 NEAR_DX = 96.0
 
 
 def smb_labels(env, pipes: Sequence[int] = PIPES_1_1) -> dict[str, float]:
-    """Mario x, nearest Goomba ahead and next pipe, from Super Mario Bros RAM.
-
-    RAM map (NES SMB): Mario x = 0x6D page * 256 + 0x86; enemy slots 0-4 have
-    drawn flag 0x0F+i, type 0x16+i (0x06 = Goomba), page 0x6E+i and x 0x87+i.
-    """
     ram = np.asarray(getattr(env, "unwrapped", env).ram)
     mario_x = float(int(ram[0x6D]) * 256 + int(ram[0x86]))
     goomba = np.nan
@@ -66,7 +30,6 @@ def smb_labels(env, pipes: Sequence[int] = PIPES_1_1) -> dict[str, float]:
 
 
 class ScriptedWalker:
-    """Walk right; now and then hold a jump for 2-6 steps, then release so the next jump can start."""
 
     def __init__(self, seed: int = 0, jump_prob: float = 0.2, right: int = 1, jump: int = 2):
         self.rng = np.random.default_rng(seed)
@@ -93,7 +56,6 @@ def collect_probe_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir, e
                           size=(32, 32), seed: int = 0, jump_prob: float = 0.2,
                           right: int = 1, jump: int = 2,
                           layers: dict[str, np.ndarray] | None = None) -> dict[str, np.ndarray]:
-    """Scripted run through the level; returns features and RAM labels per agent step."""
     walker = ScriptedWalker(seed, jump_prob, right, jump)
     real, clock = VisualInput("real", size, seed), VisualInput("clock", size, seed)
     layer_idx = {name: torch.as_tensor(np.asarray(idx), dtype=torch.long, device=reservoir.device)
@@ -130,7 +92,6 @@ def collect_probe_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir, e
 
 
 def time_features(steps: np.ndarray, bin_size: int = 10) -> np.ndarray:
-    """One-hot bins of the step since reset: what elapsed time alone can explain."""
     bins = (np.asarray(steps) // bin_size).astype(np.int64)
     out = np.zeros((len(bins), int(bins.max()) + 1), np.float32)
     out[np.arange(len(bins)), bins] = 1.0
@@ -148,7 +109,6 @@ def _auc(scores: np.ndarray, labels: np.ndarray) -> float:
 
 def ridge_cv(X: np.ndarray, y: np.ndarray, groups: np.ndarray, binary: bool = False,
              lambdas: Sequence[float] = (1e-2, 1e-1, 1, 10, 100, 1000), folds: int = 5) -> dict[str, float]:
-    """Ridge regression with group (episode) K-fold; returns the best out-of-fold score over ``lambdas``."""
     X = np.asarray(X, np.float64)
     y = np.asarray(y, np.float64)
     uniq = np.unique(groups)
@@ -168,7 +128,7 @@ def ridge_cv(X: np.ndarray, y: np.ndarray, groups: np.ndarray, binary: bool = Fa
             proj = V.T @ (Xtr.T @ (y[tr] - ym))
             for lam in lambdas:
                 preds[lam][te] = Xte @ (V @ (proj / (s + lam * len(Xtr)))) + ym
-        else:  # dual form when there are more features than samples
+        else:
             s, U = np.linalg.eigh(Xtr @ Xtr.T)
             proj = U.T @ (y[tr] - ym)
             for lam in lambdas:
@@ -192,7 +152,6 @@ FEATURE_SETS = ("visual_code", "motor_real", "motor_clock", "time")
 
 
 def run_probe(data: dict[str, np.ndarray], targets: dict[str, bool] | None = None) -> dict:
-    """Decode every target from every feature set; ``goomba_dx`` uses only steps with a Goomba ahead."""
     targets = targets or TARGETS
     features = {name: data[name] for name in FEATURE_SETS if name != "time"}
     features["time"] = time_features(data["step"])
@@ -242,13 +201,11 @@ def plot_probe(result: dict, path) -> None:
     plt.close(fig)
 
 
-# Visual pathway from the photoreceptors to the brain's output, in order.
 VISUAL_PATHWAY = ("ol_sensory", "ol_intrinsic", "visual_projection", "cb_intrinsic", "descending_neuron")
 
 
 def layer_indices(graph, names: Sequence[str] = VISUAL_PATHWAY, max_per_layer: int = 2000,
                   seed: int = 0) -> dict[str, np.ndarray]:
-    """Neuron indices per superclass, randomly subsampled to at most ``max_per_layer``."""
     rng = np.random.default_rng(seed)
     out = {}
     for name in names:
@@ -263,7 +220,6 @@ def layer_indices(graph, names: Sequence[str] = VISUAL_PATHWAY, max_per_layer: i
 
 def run_layer_probe(data: dict[str, np.ndarray], targets: dict[str, bool] | None = None,
                     layer_sizes: dict[str, int] | None = None) -> dict:
-    """Decode each target from each recorded layer, with real input and with the blind clock."""
     targets = targets or {"goomba_dx": False, "goomba_near": True}
     names = [k.split(":")[1] for k in data if k.startswith("layer:") and k.endswith(":real")]
     rows = []
@@ -287,7 +243,6 @@ def run_layer_probe(data: dict[str, np.ndarray], targets: dict[str, bool] | None
 
 
 def plot_layer_probe(result: dict, path, ceiling: dict[str, float] | None = None) -> None:
-    """Real vs blind decoding along the pathway, one panel per target."""
     import matplotlib.pyplot as plt
 
     rows = result["layers"]
@@ -314,7 +269,6 @@ def plot_layer_probe(result: dict, path, ceiling: dict[str, float] | None = None
     plt.close(fig)
 
 
-# Dynamics sweep: does the screen get past the optic lobe at lower gain?
 
 def sweep_configs(gains: Sequence[float] = (0.5, 0.9, 1.2, 1.6),
                   input_gains: Sequence[float] = (1.0, 4.0)) -> list[tuple[float, float]]:
@@ -330,7 +284,6 @@ def collect_sweep_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir,
                           configs: Sequence[tuple[float, float]], layers: dict[str, np.ndarray],
                           episodes: int = 30, size=(32, 32), seed: int = 0, jump_prob: float = 0.2,
                           right: int = 1, jump: int = 2, saturation: float = 0.9) -> dict:
-    """One scripted run, many reservoirs: every ``(gain, input_gain)`` config sees the same frames."""
     walker = ScriptedWalker(seed, jump_prob, right, jump)
     real, clock = VisualInput("real", size, seed), VisualInput("clock", size, seed)
     dev = reservoir.device
@@ -382,7 +335,6 @@ def collect_sweep_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir,
 
 
 def run_sweep_probe(data: dict, target: str = "goomba_dx", binary: bool = False) -> dict:
-    """Real-minus-clock decoding of ``target`` for every config and layer."""
     names = [k.split(":")[2] for k in data if k.startswith("cfg0:layer:") and k.endswith(":real")]
     y = data[target]
     mask = np.isfinite(y)
@@ -409,7 +361,6 @@ def run_sweep_probe(data: dict, target: str = "goomba_dx", binary: bool = False)
 
 
 def plot_sweep_probe(result: dict, path) -> None:
-    """Signal (real minus clock) along the pathway, one line per config; plus saturation."""
     import matplotlib.pyplot as plt
 
     layers = result["layers"]

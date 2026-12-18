@@ -1,28 +1,3 @@
-"""Memory-lean sparse connectome propagation with a custom autograd (milestone M1).
-
-``y = A(values) @ x`` where ``A`` is the ``N x N`` connectome with rows =
-postsynaptic and columns = presynaptic neuron, and ``values`` holds one weight
-per edge.
-
-Plain autograd through a gather/scatter implementation saves an ``E``-sized
-tensor (``x[pre] * w``) at every call. Unrolled over ``K`` micro-steps x ``T``
-frames that is what makes BPTT through the full brain impossible. This
-operator saves only ``x`` (``N x B``) per call and recomputes edge products in
-the backward pass, in bounded chunks:
-
-* ``grad_x      = A^T @ grad_y``                      (sparse CSR matmul)
-* ``grad_values[e] = sum_b grad_y[post_e, b] * x[pre_e, b]``   (SDDMM via
-  ``torch.sparse.sampled_addmm``; chunked gathers as a fallback)
-
-``values`` is usually derived from a much smaller parameter vector (per cell
-type, or per connected type pair) with ordinary autograd, e.g.
-``values = base * theta[edge_pair]``; that gather is computed once per rollout
-chunk and shared across steps, so its cost is not per step.
-
-Layout: the operator works on ``(N, B)`` tensors (neurons first) so CSR
-matmuls and row gathers need no transposes. :func:`propagate` accepts the
-more common ``(B, N)`` layout.
-"""
 
 from __future__ import annotations
 
@@ -35,27 +10,21 @@ from torch.autograd.function import once_differentiable
 
 warnings.filterwarnings("ignore", message="Sparse CSR tensor support is in beta state")
 
-DEFAULT_EDGE_CHUNK = 1 << 22  # ~4M edges per chunk in the values gradient
+DEFAULT_EDGE_CHUNK = 1 << 22
 
 
 @dataclass
 class SparseStructure:
-    """Fixed sparsity pattern of the connectome on one device.
-
-    Edges must be sorted by ``(post, pre)``, which is the order
-    :class:`meta_brain.graph.ConnectomeArrays` stores them in, so the edge
-    order *is* CSR order and ``values`` needs no permutation in the forward.
-    """
 
     n: int
-    pre: torch.Tensor  # (E,) long, column index in CSR order
-    post: torch.Tensor  # (E,) long, row index in CSR order
-    crow: torch.Tensor  # (N+1,) row pointer of A
-    t_crow: torch.Tensor  # (N+1,) row pointer of A^T
-    t_col: torch.Tensor  # (E,) column index (= post) of A^T
-    t_perm: torch.Tensor  # (E,) edge index in A^T order
+    pre: torch.Tensor
+    post: torch.Tensor
+    crow: torch.Tensor
+    t_crow: torch.Tensor
+    t_col: torch.Tensor
+    t_perm: torch.Tensor
     edge_chunk: int = DEFAULT_EDGE_CHUNK
-    edge_grad_kernel: str = "auto"  # "auto" | "sddmm" | "gather"
+    edge_grad_kernel: str = "auto"
 
     @property
     def e(self) -> int:
@@ -110,12 +79,6 @@ class SparseStructure:
 
 
 def _edge_grad(structure: SparseStructure, grad_y: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
-    """``sum_b grad_y[post_e, b] * x[pre_e, b]`` for every edge, in CSR (= edge) order.
-
-    This is a sampled dense-dense matmul (``grad_y @ x.T`` read only at the
-    connectome's nonzeros), which cuSPARSE computes far faster than gathering
-    two ``E x B`` tensors.
-    """
     kernel = structure.edge_grad_kernel
     if kernel not in ("auto", "sddmm", "gather"):
         raise ValueError(f"unknown edge_grad_kernel {kernel!r}")
@@ -161,7 +124,6 @@ class _SparsePropagate(torch.autograd.Function):
 
 
 def sparse_propagate(x_nb: torch.Tensor, values: torch.Tensor, structure: SparseStructure) -> torch.Tensor:
-    """``A(values) @ x`` for ``x`` of shape ``(N, B)``."""
     if x_nb.dim() != 2 or x_nb.shape[0] != structure.n:
         raise ValueError(f"x must be (N={structure.n}, B), got {tuple(x_nb.shape)}")
     if values.shape != (structure.e,):
@@ -170,12 +132,10 @@ def sparse_propagate(x_nb: torch.Tensor, values: torch.Tensor, structure: Sparse
 
 
 def propagate(x_bn: torch.Tensor, values: torch.Tensor, structure: SparseStructure) -> torch.Tensor:
-    """Batch-first convenience wrapper: ``(B, N) -> (B, N)``."""
     return sparse_propagate(x_bn.t(), values, structure).t()
 
 
 def reference_propagate(x_nb: torch.Tensor, values: torch.Tensor, structure: SparseStructure) -> torch.Tensor:
-    """Plain-autograd gather/scatter reference used by the tests and the benchmark."""
     msg = x_nb.index_select(0, structure.pre) * values.unsqueeze(1)
     out = torch.zeros_like(x_nb)
     return out.index_add(0, structure.post, msg)

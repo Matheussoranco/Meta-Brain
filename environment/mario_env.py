@@ -1,6 +1,3 @@
-"""
-Mario Bros environment wrapper for connectome-based agents.
-"""
 
 import gymnasium as gym
 import numpy as np
@@ -12,8 +9,7 @@ from pathlib import Path
 
 @dataclass
 class MarioState:
-    """Processed Mario state for neural input."""
-    frame: np.ndarray  # (C, H, W)
+    frame: np.ndarray
     x_pos: float
     y_pos: float
     velocity_x: float
@@ -25,15 +21,11 @@ class MarioState:
     time: int
     world: int
     level: int
-    enemies: np.ndarray  # (N, 2) - relative x, y
-    # Platform info
-    platforms: np.ndarray  # (M, 4) - x, y, w, h
+    enemies: np.ndarray
+    platforms: np.ndarray
 
 
 class MarioEnv:
-    """
-    Mario Bros environment with connectome-friendly interface.
-    """
     
     def __init__(self, config_path: str = "config/config.yaml"):
             with open(config_path, 'r') as f:
@@ -80,11 +72,8 @@ class MarioEnv:
 
             self.env = FrameStackObservation(self.env, self.frame_stack)
 
-            # Reward scaling (applied in step method, not as observation transform)
-            # We'll handle reward scaling in step() instead
     
     def reset(self, seed: int = None) -> Tuple[np.ndarray, Dict]:
-        """Reset environment."""
         if seed is not None:
             obs, info = self.env.reset(seed=seed)
         else:
@@ -98,7 +87,6 @@ class MarioEnv:
         return obs, info
     
     def step(self, action: int) -> Tuple[np.ndarray, float, bool, bool, Dict]:
-            """Step environment."""
             obs, reward, terminated, truncated, info = self.env.step(action)
 
             scaled_reward = reward * self.env_config['reward_scale']
@@ -114,9 +102,8 @@ class MarioEnv:
             return obs, scaled_reward, terminated, truncated, info
     
     def get_state(self, info: Dict) -> MarioState:
-        """Extract structured state from info dict."""
         return MarioState(
-            frame=np.array([]),  # Filled by caller
+            frame=np.array([]),
             x_pos=info.get('x_pos', 0),
             y_pos=info.get('y_pos', 0),
             velocity_x=info.get('velocity_x', 0),
@@ -133,55 +120,42 @@ class MarioEnv:
         )
     
     def encode_for_connectome(self, obs: np.ndarray, info: Dict) -> Dict[str, np.ndarray]:
-        """
-        Encode observation for connectome input.
-        Maps game state to sensory neuron activation patterns.
-        """
         state = self.get_state(info)
         state.frame = obs
         
-        # Visual input -> optic lobe sensory neurons (OLSN)
         visual_input = self._encode_visual(obs)
         
-        # Position/velocity -> proprioceptive/mechanosensory
         proprio_input = self._encode_proprioception(state)
         
-        # Enemy detection -> visual projection neurons
         enemy_input = self._encode_enemies(state)
         
-        # Reward/punishment -> dopaminergic/octopaminergic
         reward_signal = self._encode_reward(info)
         
         return {
-            'visual': visual_input,      # For OLSN neurons
-            'proprioception': proprio_input,  # For mechanosensory
-            'enemies': enemy_input,      # For VPNs
-            'reward': reward_signal,     # For DAN/OAN
+            'visual': visual_input,
+            'proprioception': proprio_input,
+            'enemies': enemy_input,
+            'reward': reward_signal,
             'raw_state': state,
         }
     
     def _encode_visual(self, obs: np.ndarray) -> np.ndarray:
-            # obs shape: (frame_stack, H, W) or (frame_stack, H, W, 1)
-            # The observation has already been normalized to [0, 1] by the wrapper
             if obs.ndim == 4:
                 obs = obs.squeeze(-1)
 
-            # Downsample further for connectome input
-            # Use max pooling to preserve important features
             from skimage.measure import block_reduce
             try:
                 visual = block_reduce(obs[-1], block_size=(4, 4), func=np.max)
             except ImportError:
                 visual = obs[-1, ::4, ::4]
 
-            # Already normalized by wrapper, just flatten
             return visual.flatten()
     
     def _encode_proprioception(self, state: MarioState) -> np.ndarray:
         return np.array([
-            state.x_pos / 3000.0,      # Normalized position
+            state.x_pos / 3000.0,
             state.y_pos / 240.0,
-            state.velocity_x / 50.0,   # Normalized velocity
+            state.velocity_x / 50.0,
             state.velocity_y / 50.0,
             float(state.on_ground),
             state.lives / 5.0,
@@ -191,28 +165,19 @@ class MarioEnv:
         ], dtype=np.float32)
     
     def _encode_enemies(self, state: MarioState) -> np.ndarray:
-        # Placeholder - would extract from RAM or frame analysis
-        # For now, return zeros
         return np.zeros(10, dtype=np.float32)
     
     def _encode_reward(self, info: Dict) -> np.ndarray:
         reward = info.get('reward', 0)
         return np.array([
-            max(reward, 0),      # Positive reward -> dopamine
-            max(-reward, 0),     # Negative reward -> punishment
+            max(reward, 0),
+            max(-reward, 0),
         ], dtype=np.float32)
     
     def decode_motor_output(self, motor_rates: Dict[int, float]) -> int:
-        """Decode motor neuron firing rates to game action."""
         # Simple decoding: map specific DN types to actions
-        # This should be learned through metalearning
         action_values = np.zeros(self.action_space.n)
         
-        # Example mapping (to be learned)
-        # DN types for different behaviors:
-        # DNg13 -> turning
-        # DNg31 -> walking
-        # DNg04 -> jumping
 
         total_rate = sum(motor_rates.values())
         if total_rate > 0:
@@ -220,19 +185,16 @@ class MarioEnv:
             action_idx = np.argmax(rates_array) % self.action_space.n
             return action_idx
         
-        return 0  # NOOP
+        return 0
     
     def close(self):
-        """Close environment."""
         self.env.close()
     
     def render(self):
-        """Render environment."""
         return self.env.render()
 
 
 class MarioVecEnv:
-    """Vectorized Mario environments for parallel training."""
     
     def __init__(self, num_envs: int, config_path: str = "config/config.yaml"):
         self.num_envs = num_envs
@@ -261,10 +223,8 @@ class MarioVecEnv:
 
 
 def create_mario_env(config_path: str = "config/config.yaml") -> MarioEnv:
-    """Factory function to create Mario environment."""
     return MarioEnv(config_path)
 
 
 def create_mario_vec_env(num_envs: int, config_path: str = "config/config.yaml") -> MarioVecEnv:
-    """Factory function to create vectorized Mario environment."""
     return MarioVecEnv(num_envs, config_path)

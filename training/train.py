@@ -1,7 +1,3 @@
-"""
-Main training pipeline for Meta-Brain.
-Orchestrates connectome loading, SNN simulation, environment, and metalearning.
-"""
 
 import torch
 import torch.nn as nn
@@ -25,7 +21,6 @@ from metalearning.algorithms import (MetalearningConfig, MAML, Reptile,
 
 @dataclass
 class TrainingState:
-    """Training state for checkpointing."""
     iteration: int = 0
     meta_loss_history: List[float] = None
     task_performance: Dict[str, List[float]] = None
@@ -41,9 +36,6 @@ class TrainingState:
 
 
 class MetaBrainTrainer:
-    """
-    Main training orchestrator for Meta-Brain.
-    """
     
     def __init__(self, config_path: str = "config/config.yaml"):
         with open(config_path, 'r') as f:
@@ -85,7 +77,6 @@ class MetaBrainTrainer:
         self.logger = logging.getLogger('MetaBrain')
     
     def setup_connectome(self, use_local_files: bool = True) -> bool:
-        """Load and prepare connectome data."""
         self.logger.info("Setting up connectome...")
         
         self.loader = create_default_loader(self.config_path)
@@ -110,7 +101,6 @@ class MetaBrainTrainer:
             return False
     
     def setup_sensorimotor_subgraph(self):
-        """Extract sensorimotor subgraph for simulation."""
         self.logger.info("Extracting sensorimotor subgraph...")
         
         self.connectome_graph = self.loader.get_sensorimotor_subgraph(
@@ -121,7 +111,6 @@ class MetaBrainTrainer:
                         f"{len(self.connectome_graph.edges)} connections")
     
     def setup_snn(self, rate_coded: bool = True):
-        """Initialize SNN simulator."""
         self.logger.info(f"Setting up {'rate-coded' if rate_coded else 'spiking'} SNN...")
 
         neuron_data = []
@@ -160,14 +149,12 @@ class MetaBrainTrainer:
             self.logger.info("Created differentiable SNN and MAML")
     
     def setup_environment(self):
-        """Initialize Mario environment."""
         self.logger.info("Setting up Mario environment...")
         
         self.env = create_mario_env(self.config_path)
         self.logger.info("Mario environment ready")
     
     def setup_metalearning(self):
-        """Initialize metalearning system."""
         self.logger.info("Setting up metalearning...")
         
         self.metalearner = create_metalearner(self.snn, self.config_path)
@@ -177,7 +164,6 @@ class MetaBrainTrainer:
         self.logger.info(f"Defined {len(self.metalearner.tasks)} tasks")
     
     def _define_tasks(self):
-        # Task 1: Basic movement
         def sensory_mapping_basic(obs, info):
             return self.env.encode_for_connectome(obs, info)
         
@@ -196,7 +182,6 @@ class MetaBrainTrainer:
             env_config={'level': '1-1'}
         )
         
-        # Task 2: Enemy avoidance
         def reward_avoidance(info):
             base = info.get('x_pos', 0) * 0.01
             if info.get('life_lost', False):
@@ -211,7 +196,6 @@ class MetaBrainTrainer:
             env_config={'level': '1-1'}
         )
         
-        # Task 3: Jumping
         def reward_jumping(info):
             base = info.get('x_pos', 0) * 0.01
             if info.get('velocity_y', 0) > 0:
@@ -226,7 +210,6 @@ class MetaBrainTrainer:
             env_config={'level': '1-1'}
         )
         
-        # Task 4: Level completion
         def reward_completion(info):
             base = info.get('x_pos', 0) * 0.01
             if info.get('flag_get', False):
@@ -271,7 +254,6 @@ class MetaBrainTrainer:
         }
     
     def run_snn_episode(self, snn, task: Dict, max_steps: int = 1000) -> Tuple[float, Dict]:
-        """Run a single episode with SNN control."""
         obs, info = self.env.reset()
         done = False
         total_reward = 0
@@ -285,7 +267,7 @@ class MetaBrainTrainer:
                 sensory_rates = {}
                 for i, pop_idx in enumerate(snn.sensory_pops):
                     if i < len(visual_input):
-                        sensory_rates[pop_idx] = visual_input[i] * 100  # Scale to Hz
+                        sensory_rates[pop_idx] = visual_input[i] * 100
                 
                 snn.set_sensory_input(sensory_rates)
 
@@ -300,7 +282,6 @@ class MetaBrainTrainer:
                 total_reward += reward
                 step += 1
         
-        # For spiking SNN (Brian2)
         elif isinstance(snn, DrosophilaSNN):
             while not done and step < max_steps:
                 encoded = task['sensory_mapping'](obs, info)
@@ -327,7 +308,6 @@ class MetaBrainTrainer:
         return total_reward, info
     
     def evaluate_snn(self, snn, num_episodes: int = 5) -> Dict:
-        """Evaluate SNN on all tasks."""
         results = {}
         
         for task in self.metalearner.tasks:
@@ -385,15 +365,12 @@ class MetaBrainTrainer:
         self.save_checkpoint("checkpoint_final.pt")
     
     def _generate_task_data(self, task: Dict) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-        # This is a simplified version - in practice, would collect trajectories
-        # and create supervised learning targets
         
         n_samples = 32
         n_inputs = len(self.diff_snn.sensory_idx)
         n_outputs = len(self.diff_snn.motor_idx)
-        T = 10  # time steps
+        T = 10
         
-        # Random data for now - replace with actual trajectory collection
         train_x = torch.randn(n_samples, T, n_inputs).to(self.device)
         train_y = torch.randn(n_samples, T, n_outputs).to(self.device)
         test_x = torch.randn(n_samples // 2, T, n_inputs).to(self.device)
@@ -402,7 +379,6 @@ class MetaBrainTrainer:
         return train_x, train_y, test_x, test_y
     
     def train_with_plasticity(self, num_episodes: int = 1000):
-        """Train SNN using STDP plasticity and neuromodulation."""
         self.logger.info("Starting plasticity-based training...")
 
         self.snn.set_plasticity(True)
@@ -440,13 +416,9 @@ class MetaBrainTrainer:
         return self.metalearner.tasks[-1]
     
     def _apply_neuromodulation(self, reward: float, info: Dict):
-        # This would modify STDP parameters based on reward
-        # Positive reward -> enhance LTP (dopamine)
-        # Negative reward -> enhance LTD (punishment)
         pass
     
     def save_checkpoint(self, filename: str):
-        """Save training checkpoint."""
         path = Path(self.paths['checkpoints']) / filename
         
         checkpoint = {
@@ -471,7 +443,6 @@ class MetaBrainTrainer:
         self.logger.info(f"Saved checkpoint to {path}")
     
     def load_checkpoint(self, filename: str):
-        """Load training checkpoint."""
         path = Path(self.paths['checkpoints']) / filename
         
         checkpoint = torch.load(path, map_location=self.device)
@@ -492,7 +463,6 @@ class MetaBrainTrainer:
         self.logger.info(f"Loaded checkpoint from {path}")
     
     def run_full_pipeline(self, mode: str = "plasticity"):
-        """Run the complete training pipeline."""
         self.logger.info("=" * 60)
         self.logger.info("META-BRAIN TRAINING PIPELINE")
         self.logger.info("=" * 60)
@@ -533,7 +503,6 @@ class MetaBrainTrainer:
         self.logger.info("Pipeline complete")
     
     def save_results(self, results: Dict):
-        """Save training results."""
         import json
         path = Path(self.paths['results']) / f"results_{time.strftime('%Y%m%d_%H%M%S')}.json"
 
@@ -557,7 +526,6 @@ class MetaBrainTrainer:
 
 
 def main():
-    """Main entry point."""
     import argparse
     
     parser = argparse.ArgumentParser(description="Meta-Brain: Connectome-based Metalearning for Mario Bros")

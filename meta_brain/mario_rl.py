@@ -1,26 +1,3 @@
-"""Super Mario Bros with a frozen connectome reservoir and a trained motor readout.
-
-Shared by ``scripts/full_brain_mario_v2.py`` and the Mario V2 Colab notebook
-(which embeds this file). The scientific setup is unchanged from V2: the
-connectome and the visual projection are frozen; only a linear readout of the
-motor neurons is trained. What changed is everything around it that kept the
-first full run from learning:
-
-* **Frame skip.** One agent step repeats the action for ``frame_skip`` NES
-  frames, so a jump can be held long enough to clear a Goomba or a pipe.
-* **Episode cut-offs.** An episode ends when Mario makes no progress for
-  ``stuck_steps`` agent steps instead of pushing against a pipe until the
-  step limit.
-* **No-op starts.** A random number of idle frames at reset makes episodes
-  differ, so evaluation episodes are not five copies of one trajectory.
-* **PPO on the readout.** Batched environments, a value baseline from the
-  same motor neurons and clipped updates replace one-episode REINFORCE.
-* **Normalized motor features.** Motor activity is standardized with
-  statistics from a random-policy warm-up, so the readout sees signals of
-  usable scale.
-* **Playable videos.** Frames are encoded as H.264 (yuv420p) with ffmpeg; the
-  old ``mp4v`` files do not play in browsers.
-"""
 
 from __future__ import annotations
 
@@ -39,7 +16,6 @@ from .sparse_ops import SparseStructure
 
 
 def make_mario_env(stage: str = "1-1", actions: str = "right_only"):
-    """``gym-super-mario-bros`` stage wrapped in a joypad action space."""
     import gym_super_mario_bros
     from gym_super_mario_bros import actions as action_sets
     from nes_py.wrappers import JoypadSpace
@@ -58,7 +34,7 @@ def _reset(env, seed=None):
         except TypeError as exc:
             if "unexpected keyword argument 'seed'" not in str(exc):
                 raise
-            out = env.reset()  # compatibility with legacy Gym and simple test environments
+            out = env.reset()
     return out[0] if isinstance(out, tuple) else out
 
 
@@ -73,7 +49,6 @@ def _step(env, action: int):
 
 
 class MarioRunner:
-    """One environment with frame skip, no-op starts, progress cut-off and frame recording."""
 
     def __init__(self, env, frame_skip: int = 4, noop_max: int = 30, stuck_steps: int = 60,
                  max_steps: int = 1500, seed: int = 0, record_stride: int = 1):
@@ -151,7 +126,6 @@ class MarioRunner:
 
 def encode_frame(frame, previous: np.ndarray | None = None, size: tuple[int, int] = (32, 32),
                  crop_top: int = 32) -> tuple[np.ndarray, np.ndarray]:
-    """Grayscale playfield (HUD cropped), downsampled, plus the change since the last frame."""
     from PIL import Image
 
     a = np.asarray(frame)
@@ -172,16 +146,6 @@ VISION_MODES = ("real", "zero", "clock")
 
 
 class VisualInput:
-    """What the sensory neurons receive; the blind modes are controls for "does the readout use vision?".
-
-    * ``real``: the game frame (:func:`encode_frame`).
-    * ``zero``: nothing. With no drive the reservoir stays silent, so the
-      readout can only learn a fixed action distribution.
-    * ``clock``: a fixed random code for each agent step since reset, the same
-      in every episode and unrelated to the screen. The reservoir is as active
-      as with real input and carries elapsed time, so the readout can learn an
-      open-loop rhythm of jumps but cannot react to what is on screen.
-    """
 
     def __init__(self, mode: str = "real", size: tuple[int, int] = (32, 32), seed: int = 0):
         if mode not in VISION_MODES:
@@ -203,7 +167,6 @@ class VisualInput:
 
 
 class ConnectomeReservoir:
-    """Frozen recurrent dynamics on the connectome; returns motor-neuron activity."""
 
     def __init__(self, structure: SparseStructure, weights: torch.Tensor, sensory: Sequence[int],
                  motor: Sequence[int], input_dim: int, micro_steps: int = 2, decay: float = 0.9,
@@ -227,7 +190,6 @@ class ConnectomeReservoir:
 
     @torch.no_grad()
     def step(self, codes: torch.Tensor, state: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        """``codes`` is ``(B, input_dim)``, ``state`` is ``(N, B)``; returns ``(B, n_motor)`` features."""
         drive = torch.zeros_like(state)
         drive.index_add_(0, self.sensory, (codes @ self.proj).t() * self.input_gain)
         for _ in range(self.micro_steps):
@@ -237,7 +199,6 @@ class ConnectomeReservoir:
 
 
 class ReadoutPolicy(nn.Module):
-    """Linear policy and value heads on standardized motor-neuron activity."""
 
     def __init__(self, n_features: int, n_actions: int, seed: int = 0):
         super().__init__()
@@ -253,7 +214,6 @@ class ReadoutPolicy(nn.Module):
             self.v.bias.zero_()
 
     def fit_normalization(self, features: torch.Tensor) -> dict[str, float]:
-        """Standardize with warm-up statistics; near-constant neurons are scaled, not amplified."""
         std = features.std(dim=0)
         floor = 1e-2 * float(std.mean()) + 1e-6
         self.mean.copy_(features.mean(dim=0))
@@ -263,8 +223,6 @@ class ReadoutPolicy(nn.Module):
                 "mean_feature_std": float(std.mean()), "mean_abs_activity": float(features.abs().mean())}
 
     def forward(self, features: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        # Bound standardized features so steady-state reservoir drift after a short
-        # warm-up cannot explode linear logits/gradients by tens of sigma.
         z = ((features - self.mean) / self.std).clamp(-10.0, 10.0)
         return self.pi(z), self.v(z).squeeze(-1)
 
@@ -288,7 +246,6 @@ class PPOConfig:
 
 
 class BatchedRollout:
-    """Steps ``B`` runners through the reservoir in lockstep, resetting finished episodes."""
 
     def __init__(self, runners: Sequence[MarioRunner], reservoir: ConnectomeReservoir,
                  size: tuple[int, int] = (32, 32), vision: VisualInput | None = None):
@@ -329,7 +286,6 @@ class BatchedRollout:
 @torch.no_grad()
 def warmup_normalization(rollout: BatchedRollout, policy: ReadoutPolicy, steps: int, n_actions: int,
                          seed: int = 0) -> dict[str, float]:
-    """Fit the feature normalization on a random-action rollout."""
     rng = np.random.default_rng(seed)
     feats = [rollout.features]
     for _ in range(steps):
@@ -341,7 +297,6 @@ def warmup_normalization(rollout: BatchedRollout, policy: ReadoutPolicy, steps: 
 
 def train_ppo(rollout: BatchedRollout, policy: ReadoutPolicy, cfg: PPOConfig,
               log: Callable[[str], None] | None = print, log_every: int = 10) -> list[dict]:
-    """PPO on the readout heads; the reservoir is frozen, so stored features are reused for every epoch."""
     device = rollout.reservoir.device
     params = list(policy.pi.parameters()) + list(policy.v.parameters())
     opt = torch.optim.Adam(params, lr=cfg.lr)
@@ -435,7 +390,6 @@ def train_ppo(rollout: BatchedRollout, policy: ReadoutPolicy, cfg: PPOConfig,
 
 
 def episode_key(row: dict) -> tuple:
-    """Best episode: a clean flag first, then the furthest progress, then reward."""
     return (int(row["flag_get"] and not row["died"]), row["max_x"], row["reward"])
 
 
@@ -444,7 +398,6 @@ def evaluate(runner: MarioRunner, reservoir: ConnectomeReservoir, policy: Readou
              episodes: int, greedy: bool = True, record: bool = True,
              size: tuple[int, int] = (32, 32), seed: int = 0,
              vision: VisualInput | None = None) -> tuple[list[dict], list[np.ndarray]]:
-    """Run ``episodes`` episodes; returns per-episode rows and the frames of the best one."""
     vision = vision or VisualInput("real", size)
     gen = torch.Generator(device="cpu").manual_seed(seed)
     rows, best_frames, best = [], [], None
@@ -478,11 +431,6 @@ def summarize(rows: list[dict]) -> dict:
 
 
 def save_video(frames: Sequence[np.ndarray], path: str | Path, fps: int = 60, scale: int = 2) -> str:
-    """Write an H.264/yuv420p MP4 that browsers and Colab can play; returns the codec used.
-
-    Falls back to OpenCV's ``mp4v`` (which most browsers cannot play) only when
-    no ``ffmpeg`` binary is available.
-    """
     if not frames:
         raise ValueError("no frames to write")
     path = Path(path)
@@ -539,8 +487,8 @@ class MarioSettings:
     eval_episodes: int = 10
     video_fps: int = 60
     seed: int = 123
-    vision: str = "real"  # "real" | "zero" | "clock", see VisualInput
-    gain: float = 0.5  # recurrent gain of the reservoir (V2 used 1.6, which saturates; see ConnectomeReservoir)
+    vision: str = "real"
+    gain: float = 0.5
     input_gain: float = 1.0
 
 
@@ -577,7 +525,6 @@ def run_experiment(structure: SparseStructure, weights: torch.Tensor, sensory: S
                    settings: MarioSettings | None = None, ppo: PPOConfig | None = None,
                    graph_info: dict | None = None, n_actions: int = 5,
                    log: Callable[[str], None] | None = print, prefix: str = "full_brain_mario_v2") -> dict:
-    """Pre-training evaluation, PPO on the readout, post-training evaluation and all artifacts."""
     import json
     import time
 
@@ -618,8 +565,6 @@ def run_experiment(structure: SparseStructure, weights: torch.Tensor, sensory: S
     post_rows, post_frames = evaluate(eval_runner, reservoir, policy, settings.eval_episodes,
                                       size=settings.size, seed=settings.seed + 1, vision=vision)
     post = summarize(post_rows)
-    # Greedy evaluation turns a blind policy into one fixed action, so every condition is
-    # also evaluated with sampled actions; the comparison between conditions uses both.
     sampled_rows, sampled_frames = evaluate(eval_runner, reservoir, policy, settings.eval_episodes,
                                             greedy=False, size=settings.size, seed=settings.seed + 2,
                                             vision=vision)
@@ -632,7 +577,6 @@ def run_experiment(structure: SparseStructure, weights: torch.Tensor, sensory: S
 
     codec = save_video(pre_frames, out / f"{prefix}_pre.mp4", settings.video_fps)
     save_video(post_frames, out / f"{prefix}_post.mp4", settings.video_fps)
-    # The trained policy is stochastic; its best behavior only shows up with sampled actions.
     save_video(sampled_frames, out / f"{prefix}_post_sampled.mp4", settings.video_fps)
     _plot_history(history, out / f"{prefix}_curves.png")
     pd.DataFrame(history).to_csv(out / f"{prefix}_training.csv", index=False)
@@ -672,12 +616,6 @@ def run_experiment(structure: SparseStructure, weights: torch.Tensor, sensory: S
 
 def compare_vision_conditions(results: dict[str, dict], out_dir: str | Path,
                               name: str = "mario_vision_controls") -> dict:
-    """Table, plot and JSON comparing runs that differ only in ``settings.vision``.
-
-    Reads ``post_eval`` (greedy), ``post_eval_sampled`` and ``history`` from
-    each :func:`run_experiment` result. This is one seed per condition, so it
-    can show a large effect but cannot settle a small one.
-    """
     import json
 
     import matplotlib.pyplot as plt

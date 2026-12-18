@@ -1,10 +1,3 @@
-"""The milestone-M1 workload: BPTT through the whole connectome.
-
-Shared by ``scripts/benchmark_sparse_propagate.py`` and the Colab notebook.
-The workload is the planned layer-1 model: leaky rate dynamics with per-type
-``tau`` and ``v0`` and a per-type-pair gain, ``K`` micro-steps per frame,
-``T`` frames, batch ``B``, optional per-frame gradient checkpointing.
-"""
 
 from __future__ import annotations
 
@@ -26,11 +19,10 @@ OPS: dict[str, Callable] = {"custom": sparse_propagate, "reference": reference_p
 
 
 def synthetic_graph(n: int, e: int, n_types: int, seed: int = 0, n_readout: int = 1300) -> dict:
-    """Heavy-tailed random graph with connectome-like degree spread."""
     rng = np.random.default_rng(seed)
     w_out = rng.pareto(1.3, n) + 1
     w_in = rng.pareto(1.3, n) + 1
-    m = int(e * 1.15)  # oversample to compensate for merged duplicates and self-loops
+    m = int(e * 1.15)
     pre = rng.choice(n, m, p=w_out / w_out.sum())
     post = rng.choice(n, m, p=w_in / w_in.sum())
     keep = pre != post
@@ -46,7 +38,6 @@ def synthetic_graph(n: int, e: int, n_types: int, seed: int = 0, n_readout: int 
 
 
 def base_weights(pre: np.ndarray, post: np.ndarray, count: np.ndarray, sign: np.ndarray, n: int) -> np.ndarray:
-    """Signed log counts normalized by incoming energy (as in the V2 experiment)."""
     w = np.log1p(count).astype(np.float32)
     energy = np.bincount(post, w * w, n).astype(np.float32)
     w = w / np.sqrt(np.maximum(energy[post], 1e-6))
@@ -60,7 +51,7 @@ def process_peak_bytes() -> int:
         info = psutil.Process().memory_info()
         return int(getattr(info, "peak_wset", 0) or getattr(info, "rss", 0))
     except ImportError:
-        import resource  # Linux / macOS
+        import resource
 
         scale = 1 if sys.platform == "darwin" else 1024
         return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * scale)
@@ -81,13 +72,6 @@ def bptt_workload(structure: SparseStructure, base: torch.Tensor, edge_pair: tor
                   op: str = "custom", batch: int = 8, frames: int = 4, micro_steps: int = 8,
                   use_checkpoint: bool = True, iters: int = 2, warmup: int = 1, seed: int = 0,
                   dt: float = 0.25, gain: float = 1.6) -> dict:
-    """Time forward + backward of the layer-1 workload; returns a result row.
-
-    All tensors must already live on ``structure.device``. On CUDA, peak
-    memory is ``torch.cuda.max_memory_allocated`` over the whole call
-    (including the graph tensors already resident). An out-of-memory error is
-    caught and reported as ``status='OOM'``.
-    """
     device = structure.device
     propagate_fn = OPS[op]
     row = {"op": op, "batch": batch, "frames": frames, "micro_steps": micro_steps,
@@ -108,8 +92,6 @@ def bptt_workload(structure: SparseStructure, base: torch.Tensor, edge_pair: tor
         def frame(v: torch.Tensor, values: torch.Tensor, alpha: torch.Tensor, rest: torch.Tensor,
                   ext: torch.Tensor) -> torch.Tensor:
             for _ in range(micro_steps):
-                # Saturating rate: with ReLU alone the real connectome's gain-1.6
-                # dynamics diverge within ~100 micro-steps (non-finite gradients).
                 rec = propagate_fn(torch.tanh(F.relu(v)), values, structure)
                 v = v + alpha * (-v + rest + gain * rec + ext)
             return v
@@ -119,7 +101,7 @@ def bptt_workload(structure: SparseStructure, base: torch.Tensor, edge_pair: tor
         for it in range(warmup + iters):
             _sync(device)
             t_start = time.perf_counter()
-            values = base * F.softplus(pair_gain + 0.5413)[edge_pair]  # softplus(0.5413) ~= 1
+            values = base * F.softplus(pair_gain + 0.5413)[edge_pair]
             alpha = (dt / (1.0 + torch.exp(log_tau)))[cell_type].unsqueeze(1)
             rest = v0[cell_type].unsqueeze(1)
             v = torch.zeros(structure.n, batch, device=device)
@@ -176,7 +158,6 @@ def prepare_tensors(n: int, pre: np.ndarray, post: np.ndarray, count: np.ndarray
                     cell_type: np.ndarray, n_types: int, readout: np.ndarray, device: torch.device | str,
                     edge_pair: np.ndarray | None = None, n_pairs: int | None = None,
                     index_dtype: torch.dtype = torch.int32) -> dict:
-    """Move a graph onto ``device`` in the form :func:`bptt_workload` expects."""
     from .graph import type_pair_index
 
     if edge_pair is None:

@@ -36,7 +36,6 @@ def test_degree_preserving_shuffle_keeps_degrees_and_strength():
     np.testing.assert_allclose(np.bincount(pre, count, n), np.bincount(p2, c2, n))
     old = set(zip(pre.tolist(), post.tolist()))
     new = set(zip(p2.tolist(), q2.tolist()))
-    # Hubs keep some edges by chance; most of the wiring must still change.
     assert len(old & new) < 0.5 * len(old)
 
 
@@ -53,7 +52,6 @@ def test_type_preserving_shuffle_keeps_type_pair_table_and_block_degrees():
     assert block_table(pre, post, count) == block_table(p2, q2, c2)
     for a, b in zip(in_out_degrees(pre, post, n), in_out_degrees(p2, q2, n)):
         np.testing.assert_array_equal(a, b)
-    # Per-neuron in-degree from each presynaptic type is preserved as well.
     n_types = int(cell_type.max()) + 1
     def in_by_type(p, q):
         return np.bincount(q.astype(np.int64) * n_types + cell_type[p], minlength=n * n_types)
@@ -66,15 +64,11 @@ def test_shuffles_are_seeded():
     a, _ = degree_preserving_shuffle(pre, post, count, n, seed=7)
     b, _ = degree_preserving_shuffle(pre, post, count, n, seed=7)
     c, _ = degree_preserving_shuffle(pre, post, count, n, seed=8)
-    # Compare presynaptic endpoints: in CSR order the post column is fixed by
-    # the preserved in-degrees.
     np.testing.assert_array_equal(a[0], b[0])
     assert not np.array_equal(a[0], c[0])
 
 
 def test_unrepairable_block_is_reported_not_hidden():
-    # Two neurons, one type: the only simple rewiring of 0->1, 1->0 is itself,
-    # and a 3-edge star cannot be rewired without duplicates.
     pre = np.array([0, 0, 0], np.int32)
     post = np.array([1, 2, 3], np.int32)
     (p2, q2, _), rep = degree_preserving_shuffle(pre, post, np.ones(3, np.float32), 4, seed=0)
@@ -108,8 +102,6 @@ def test_output_is_csr_sorted(fn):
 
 
 def test_type_preserving_shuffle_never_drops_edges_in_dense_blocks():
-    # Type 0 -> type 1 is a complete bipartite block: no rewiring is possible,
-    # so swaps must be rejected rather than creating duplicates.
     cell_type = np.array([0, 0, 0, 1, 1, 1, 2, 2], np.int32)
     pre = np.array([0, 0, 0, 1, 1, 1, 2, 2, 2, 6, 7], np.int32)
     post = np.array([3, 4, 5, 3, 4, 5, 3, 4, 5, 0, 1], np.int32)
@@ -122,4 +114,4 @@ def test_type_preserving_shuffle_never_drops_edges_in_dense_blocks():
 def test_type_preserving_shuffle_reports_swaps():
     pre, post, count, cell_type, n = random_graph(n_types=6)
     _, rep = type_preserving_shuffle(pre, post, count, n, cell_type, seed=0, sweeps=3)
-    assert rep.exact and 2 * rep.swaps_accepted > len(pre)  # each swap moves two edges
+    assert rep.exact and 2 * rep.swaps_accepted > len(pre)
