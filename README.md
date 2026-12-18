@@ -226,15 +226,18 @@ Linux/macOS:
 source .venv/bin/activate
 ```
 
-Install dependencies:
+Install the package (dependencies and extras are declared in `pyproject.toml`):
 
 ```bash
-pip install -r requirements.txt
-pip install -e .
+pip install -e ".[dev]"
 ```
 
-`pip install -e .` installs the `meta_brain` library. The CLI trains the
-active V3 pipeline (connectome-constrained recurrent PPO):
+The core dependencies already include the full experiment stack (torch, the
+MaleCNS data readers and the pinned Mario emulator). Extras: `dev` adds
+pytest/ruff/ipython, `video` adds the OpenCV `save_video` fallback for hosts
+without ffmpeg, `notebooks` adds Jupyter for running the Colab notebooks
+locally. The CLI trains the active V3 pipeline (connectome-constrained
+recurrent PPO):
 
 ```bash
 python meta_brain_cli.py --help

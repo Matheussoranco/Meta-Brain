@@ -1,0 +1,69 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meta-brain"
+description = "Connectome-constrained recurrent reinforcement learning on the Drosophila male CNS connectome (Super Mario Bros.)"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Matheus Soranço" }]
+requires-python = ">=3.13"
+dynamic = ["version"]
+keywords = ["connectome", "reinforcement-learning", "neuroinformatics", "sparse-tensors", "mario"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "torch>=2.0",
+    "pyarrow>=12",
+    "requests>=2.31",
+    "pillow>=10",
+    "matplotlib>=3.7",
+    # Pinned Mario emulator stack (Python 3.13+ releases)
+    "gymnasium>=1.0,<2",
+    "gym-super-mario-bros==9.1.0",
+    "nes-py==9.0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+    "ruff>=0.15",
+    "ipython>=8.0",
+]
+# save_video fallback for hosts without ffmpeg
+video = ["opencv-python>=4.8"]
+notebooks = [
+    "jupyter>=1.0",
+    "ipykernel>=6.25",
+]
+
+[project.urls]
+Homepage = "https://github.com/Matheussoranco/Meta-Brain"
+Codeberg = "https://codeberg.org/Matheussoranco/Meta-Brain"
+
+[tool.setuptools]
+packages = ["meta_brain"]
+
+[tool.setuptools.dynamic]
+version = { attr = "meta_brain.__version__" }
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+# The archived v1 stack keeps its own (relaxed) gate: ruff check legacy --select E9,F63,F7,F82
+extend-exclude = ["legacy", "notebooks"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "legacy/v1/tests"]
