@@ -26,7 +26,7 @@ python scripts/build_colab_mario_v3_notebook.py
 The same experiment has a remote/local CUDA CLI:
 
 ```bash
-python scripts/full_brain_mario_v3.py --download --updates 10000 --hours 3
+python meta_brain_cli.py --download --updates 10000 --hours 3
 ```
 
 ## V2 background and historical results
@@ -171,7 +171,7 @@ The current experiment is therefore best described as:
 
 > Frozen connectome reservoir + trainable motor readout + visual reinforcement learning.
 
-It is not yet a full MAML experiment. The repository contains MAML and related metalearning components, but the Mario result is driven by reinforcement learning of the readout only.
+It is not a meta-learning experiment. The original MAML/Reptile/SNN components are archived under `legacy/v1/` (they never trained on task data); the Mario result is driven by reinforcement learning of the readout only.
 
 ## Reproducing the self-contained Colab experiment
 
@@ -233,12 +233,15 @@ pip install -r requirements.txt
 pip install -e .
 ```
 
-`pip install -e .` installs the `meta_brain` library. The older MAML/Reptile
-pipeline under `training/` is not installed; run it from the repository root:
+`pip install -e .` installs the `meta_brain` library. The CLI trains the
+active V3 pipeline (connectome-constrained recurrent PPO):
 
 ```bash
 python meta_brain_cli.py --help
 ```
+
+The archived v1 MAML/Reptile/SNN stack lives under `legacy/v1/`
+(`python legacy/v1/cli.py --help`); see [`legacy/README.md`](legacy/README.md).
 
 ## Project structure
 
