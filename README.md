@@ -1,5 +1,9 @@
 # Meta-Brain
 
+## What this project is
+
+**Meta-Brain trains policies constrained by a biological connectome. It is not a meta-learning project and not a spiking-network simulator.** The active pipeline maps Mario frames onto neurons of the *Drosophila* male CNS connectome, propagates activity through the fixed signed wiring, and trains everything downstream of the synapses — visual encoder, per-cell-type recurrent gains, motor heads — with PPO (V2 trains only the readout; V3 trains the encoder, dynamics parameters and heads). The name is historical: the original v1 ambition (MAML/Reptile meta-learning on a differentiable SNN) never trained on task data and is archived under [`legacy/v1/`](legacy/README.md). Whether the project should be renamed to match what the code does is an open decision for the maintainer.
+
 ## Start here: trainable full-connectome Mario on Colab Pro (V3)
 
 Upload **[`notebooks/colab_full_brain_mario_v3.ipynb`](notebooks/colab_full_brain_mario_v3.ipynb)** to [Google Colab](https://colab.research.google.com/), select a GPU runtime (high RAM if available), and run its cells in order. It is self-contained and does not require a repository clone or a local GPU. Authorize Google Drive to preserve data, graph cache, checkpoints and results between sessions.
