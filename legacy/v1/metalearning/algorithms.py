@@ -466,7 +466,18 @@ class DifferentiableSNN(nn.Module):
         self.tau_syn_param = nn.Parameter(torch.ones(n_neurons) * tau_syn)
 
     def surrogate_spike(self, v: torch.Tensor) -> torch.Tensor:
-        return torch.sigmoid(self.surrogate_scale * (v - self.v_th))
+        """Hard spike forward; logistic surrogate derivative backward.
+
+        The forward pass is a non-differentiable threshold at v_th. Gradients use
+        a smooth surrogate (the logistic density scaled by surrogate_scale) via
+        straight-through estimation, instead of treating a plain sigmoid as the
+        spike output.
+        """
+        z = self.surrogate_scale * (v - self.v_th)
+        spike = (z >= 0).to(v.dtype)
+        sigmoid = torch.sigmoid(z)
+        derivative = self.surrogate_scale * sigmoid * (1.0 - sigmoid)
+        return spike + (derivative - derivative.detach())
 
     def forward(self,
                 inputs: torch.Tensor,
@@ -581,8 +592,12 @@ def create_differentiable_snn_from_connectome(graph,
         dt=sim_config['dt'],
         tau_mem=sim_config['membrane_time_constant'],
         tau_syn=sim_config['synaptic_time_constant'],
-        threshold=sim_config['default_threshold'] * -1,
-        reset=sim_config['default_reset'] * -1,
+        # mV convention: a neuron fires when v rises above threshold and resets to
+        # a potential below it. The original code negated both values, making the
+        # reset (+65 in the negated convention) exceed the threshold (+50), which
+        # latched every spiking neuron at maximum firing.
+        threshold=sim_config['default_threshold'],
+        reset=sim_config['default_reset'],
     )
 
     snn.sensory_idx = sensory_idx

@@ -104,16 +104,16 @@ data/connectome/
 After downloading, verify the data loads:
 
 ```python
-from connectome.loader import create_default_loader
+from meta_brain.graph import load_connectome
 
-loader = create_default_loader()
-graph = loader.load_from_files()
-print(f"Loaded {len(graph.neurons)} neurons, {len(graph.edges)} connections")
-
-# Get sensorimotor subgraph
-sensorimotor = loader.get_sensorimotor_subgraph(max_interneuron_layers=3)
-print(f"Sensorimotor: {len(sensorimotor.neurons)} neurons")
+graph = load_connectome("data/connectome")
+print(f"Loaded {graph.n:,} neurons, {graph.e:,} edges")
+print(graph.report.summary())
 ```
+
+The loader keeps only `Traced` bodies, joins the neurotransmitter table and
+accounts for every edge row. The older neuPrint-based loader
+(`connectome.loader`) is archived under `legacy/v1/`.
 
 ## Notes
 

@@ -444,8 +444,8 @@ class MetaBrainTrainer:
     
     def load_checkpoint(self, filename: str):
         path = Path(self.paths['checkpoints']) / filename
-        
-        checkpoint = torch.load(path, map_location=self.device)
+
+        checkpoint = torch.load(path, map_location=self.device, weights_only=True)
         
         self.state.iteration = checkpoint['iteration']
         self.state.meta_loss_history = checkpoint['meta_loss_history']
@@ -462,7 +462,7 @@ class MetaBrainTrainer:
         
         self.logger.info(f"Loaded checkpoint from {path}")
     
-    def run_full_pipeline(self, mode: str = "plasticity"):
+    def run_full_pipeline(self, mode: str = "plasticity", checkpoint: Optional[str] = None):
         self.logger.info("=" * 60)
         self.logger.info("META-BRAIN TRAINING PIPELINE")
         self.logger.info("=" * 60)
@@ -470,11 +470,16 @@ class MetaBrainTrainer:
         if not self.setup_connectome():
             self.logger.error("Connectome setup failed")
             return
-        
+
         self.setup_sensorimotor_subgraph()
         self.setup_snn(rate_coded=(mode == "maml"))
         self.setup_environment()
         self.setup_metalearning()
+
+        if checkpoint:
+            # Load after the models exist: loading before setup silently discarded
+            # the saved weights because diff_snn/maml were still None.
+            self.load_checkpoint(checkpoint)
 
         baseline = self.run_random_baseline(10)
         self.logger.info(f"Random baseline: {baseline}")
@@ -527,26 +532,24 @@ class MetaBrainTrainer:
 
 def main():
     import argparse
-    
+
+    default_config = Path(__file__).resolve().parent.parent / 'config' / 'config.yaml'
     parser = argparse.ArgumentParser(description="Meta-Brain: Connectome-based Metalearning for Mario Bros")
-    parser.add_argument('--config', default='config/config.yaml', help='Config file path')
+    parser.add_argument('--config', default=str(default_config), help='Config file path')
     parser.add_argument('--mode', choices=['maml', 'plasticity', 'baseline'], default='plasticity',
                         help='Training mode')
     parser.add_argument('--checkpoint', help='Checkpoint to resume from')
     parser.add_argument('--local-files', action='store_true', help='Use local connectome files')
     args = parser.parse_args()
-    
+
     trainer = MetaBrainTrainer(args.config)
-    
-    if args.checkpoint:
-        trainer.load_checkpoint(args.checkpoint)
-    
+
     if args.mode == 'baseline':
         trainer.setup_connectome(args.local_files)
         trainer.setup_environment()
         trainer.run_random_baseline(20)
     else:
-        trainer.run_full_pipeline(mode=args.mode)
+        trainer.run_full_pipeline(mode=args.mode, checkpoint=args.checkpoint)
 
 
 if __name__ == '__main__':
