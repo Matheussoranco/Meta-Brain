@@ -250,30 +250,28 @@ The archived v1 MAML/Reptile/SNN stack lives under `legacy/v1/`
 
 ```text
 Meta-Brain/
-├── meta_brain/          # graph loader, sparse ops, Mario RL (installed package)
-├── config/
-│   └── config.yaml
-├── connectome/
-│   └── loader.py
-├── simulator/
-│   └── snn.py
-├── environment/
-│   └── mario_env.py
-├── metalearning/
-│   └── algorithms.py
-├── training/
-│   └── train.py
-├── notebooks/
-│   ├── colab_sizable_brain_test.ipynb
-│   └── colab_full_brain_mario_v2.ipynb
+├── meta_brain/               # installed package
+│   ├── graph.py              # MaleCNS loader, audit report, cache
+│   ├── shuffle.py            # null-model controls (degree/type-preserving, random sparse)
+│   ├── sparse_ops.py         # sparse propagation with a custom backward
+│   ├── mario_rl.py           # V2: frozen connectome + trainable readout
+│   ├── mario_trainable.py    # V3: trainable full-connectome recurrent PPO
+│   ├── ablation.py           # paired real-vs-null graph ablation
+│   ├── colab_mario.py        # self-contained Colab runtime
+│   └── mario_probe.py        # linear-probe diagnostics
+├── meta_brain_cli.py         # CLI: V3 training (see --help)
+├── legacy/
+│   ├── README.md             # what is archived and why
+│   └── v1/                   # archived MAML/Reptile/SNN stack (own CLI + tests)
+├── notebooks/                # generated, self-contained Colab notebooks
 ├── scripts/
 │   ├── download_data.py
-│   └── full_brain_mario_v2.py
-├── data/
-│   └── connectome/
-├── tests/
-├── requirements.txt
-├── setup.py
+│   ├── run_ablation.py       # paired ablation CLI
+│   ├── full_brain_mario_v2.py
+│   └── build_colab_*.py      # notebook generators
+├── data/connectome/
+├── tests/                    # main suite (legacy tests: legacy/v1/tests)
+├── pyproject.toml            # metadata, dependencies, extras, ruff/pytest config
 └── README.md
 ```
 
@@ -283,6 +281,7 @@ Groundwork for training cell-type parameters through the full connectome:
 
 - `meta_brain/graph.py`: vectorized MaleCNS v1.0 loader for the three flat-connectome files. It keeps `Traced` bodies, joins the neurotransmitter table, streams the ~152M-row weights table by Arrow record batch, remaps body ids with NumPy, sums any repeated pairs (none in v1.0) and caches the result under `data/connectome/cache/`. A `LoadReport` accounts for every edge row (retained, dropped or merged), and cell-type and type-pair indices come with the graph.
 - `meta_brain/shuffle.py`: null-model controls. Includes a degree-preserving shuffle, a type-preserving shuffle (keeps the type-to-type connectivity table and per-block degrees) and a random sparse graph of matching size.
+- `meta_brain/ablation.py`: paired graph ablation for the V3 pipeline. Trains the same model on the real graph and on null graphs (type-preserving shuffle, random sparse) with identical seed, config, sensory/motor indices and verified-equal trainable-parameter counts; `scripts/run_ablation.py` writes `ablation_results.json` with the real-minus-null gaps. One seed smoke-tests the harness; conclusions need multiple seeds.
 - `meta_brain/sparse_ops.py`: `sparse_propagate`, a CSR propagation with a custom backward. It saves only the `N x B` activation per call instead of an `E x B` edge tensor, so BPTT over many micro-steps fits in memory.
 
 ```bash

@@ -71,3 +71,4 @@ dmypy.json
 
 # Local scan reports and other generated files
 bandit_report*.json
+radon.txt
