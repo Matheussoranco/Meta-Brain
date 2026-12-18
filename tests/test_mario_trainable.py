@@ -1,19 +1,28 @@
 import importlib.util
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
+from test_mario_rl import FakeMario, small_graph
 
 from meta_brain.mario_rl import MarioRunner
-from meta_brain.mario_trainable import (FullBrainConfig, RecurrentCollector, TrainableBrain,
-                                        generalized_advantages, load_checkpoint, ppo_update,
-                                        preflight, run_full_brain, save_checkpoint)
-from test_mario_rl import FakeMario, small_graph
+from meta_brain.mario_trainable import (
+    FullBrainConfig,
+    RecurrentCollector,
+    TrainableBrain,
+    burn_in_states,
+    generalized_advantages,
+    load_checkpoint,
+    ppo_update,
+    preflight,
+    run_full_brain,
+    save_checkpoint,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,10 +37,11 @@ def single_thread():
 
 def tiny_model(**overrides):
     torch.manual_seed(123)
-    cfg = FullBrainConfig(n_envs=2, rollout=8, bptt=4, micro_steps=2, epochs=1,
-                          updates=1, max_hours=0, max_steps=12, noop_max=0,
-                          validation_episodes=1, final_episodes=1, eval_every=1, checkpoint_every=1,
-                          latent=8, hidden=16, **overrides)
+    cfg = FullBrainConfig(n_envs=2, rollout=8, bptt=4, micro_steps=2, epochs=1, updates=1,
+                          max_hours=0, max_steps=12, noop_max=0, validation_episodes=1,
+                          final_episodes=1, eval_every=1, checkpoint_every=1, latent=8, hidden=16)
+    for key, value in overrides.items():
+        setattr(cfg, key, value)
     structure, weights = small_graph(n=300)
     model = TrainableBrain(structure, weights, np.arange(60), np.arange(240, 300),
                            np.arange(300) % 8, 3, cfg)
@@ -42,7 +52,8 @@ def test_gradients_reach_vision_and_internal_dynamics():
     model, cfg = tiny_model()
     diag = preflight(model, cfg)
     assert diag["encoder_gradient_norm"] > 0
-    factory = lambda: FakeMario(wall=10_000, die_at=60)
+    def factory():
+        return FakeMario(wall=10_000, die_at=60)
     collector = RecurrentCollector(model, factory, cfg)
     try:
         data = collector.collect()
@@ -54,6 +65,47 @@ def test_gradients_reach_vision_and_internal_dynamics():
         assert any(k.startswith("encoder") for k in changed)
         assert {"recurrent", "decay", "input_scale"} <= changed
         assert all(p.numel() != model.structure.e for p in model.parameters())
+    finally:
+        collector.close()
+
+
+def test_burn_in_reproduces_collection_and_refreshes_after_updates():
+    model, cfg = tiny_model(epochs=2)
+    def factory():
+        return FakeMario(wall=10_000, die_at=60)
+    collector = RecurrentCollector(model, factory, cfg)
+    try:
+        data = collector.collect()
+        refreshed = burn_in_states(model, data, cfg)
+        assert len(refreshed) == cfg.rollout // cfg.bptt
+        assert all(torch.isfinite(state).all() for state in refreshed)
+        # First boundary is the zero initial state, mirroring collection.
+        assert torch.equal(refreshed[0], model.initial_state(cfg.n_envs))
+        # With unchanged parameters, the refresh reproduces the collected states.
+        for stored, fresh in zip(data["states"], refreshed):
+            assert torch.equal(stored, fresh)
+        # After parameter updates the collected states are stale; the refresh
+        # must produce different states under the current policy.
+        opt = torch.optim.Adam(model.parameters(), lr=1e-2)
+        ppo_update(model, opt, data, cfg)
+        refreshed_after = burn_in_states(model, data, cfg)
+        assert any(not torch.equal(stored, fresh)
+                   for stored, fresh in zip(data["states"], refreshed_after))
+    finally:
+        collector.close()
+
+
+@pytest.mark.parametrize("burn_in", [True, False])
+def test_ppo_update_runs_multiple_epochs(burn_in):
+    model, cfg = tiny_model(epochs=3, burn_in=burn_in)
+    def factory():
+        return FakeMario(wall=10_000, die_at=60)
+    collector = RecurrentCollector(model, factory, cfg)
+    try:
+        data = collector.collect()
+        opt = torch.optim.Adam(model.parameters(), lr=cfg.lr)
+        stats = ppo_update(model, opt, data, cfg)
+        assert stats and all(np.isfinite(value) for value in stats.values())
     finally:
         collector.close()
 
@@ -92,7 +144,8 @@ def test_checkpoint_guards_graph_and_configuration(tmp_path):
 
 def test_training_restarts_from_saved_update(tmp_path):
     model, cfg = tiny_model()
-    factory = lambda: FakeMario(wall=10_000, die_at=60)
+    def factory():
+        return FakeMario(wall=10_000, die_at=60)
     result = run_full_brain(model, factory, cfg, tmp_path, "graph-a", log=lambda _: None)
     assert result["completed_updates"] == 1
     assert (tmp_path / "best.pt").exists()

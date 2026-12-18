@@ -31,6 +31,10 @@ _LAZY = {
     "run_full_brain": "meta_brain.mario_trainable",
     "save_checkpoint": "meta_brain.mario_trainable",
     "load_checkpoint": "meta_brain.mario_trainable",
+    # paired graph ablations (real vs null graphs, matched parameters)
+    "ABLATION_ARMS": "meta_brain.ablation",
+    "build_arm": "meta_brain.ablation",
+    "run_paired_ablation": "meta_brain.ablation",
     # Colab/self-contained runtime helpers
     "fetch_data": "meta_brain.colab_mario",
     "prepare_brain": "meta_brain.colab_mario",
