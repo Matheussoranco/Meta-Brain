@@ -6,7 +6,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
 from test_colab_notebook import load_generator, write_small_release
 
 ROOT = Path(__file__).resolve().parents[1]

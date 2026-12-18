@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 
-import os
-import sys
-import subprocess
-from pathlib import Path
 import argparse
+import subprocess
+import sys
+from pathlib import Path
 
 
 def check_gsutil():
@@ -128,7 +127,7 @@ def main():
                 with fs.open(gcs_path, "rb") as src, open(dest, "wb") as dst:
                     import shutil
                     shutil.copyfileobj(src, dst)
-                print(f"  Downloaded via fsspec")
+                print("  Downloaded via fsspec")
                 ok = True
             except Exception as e:
                 print(f"  fsspec failed: {e}")

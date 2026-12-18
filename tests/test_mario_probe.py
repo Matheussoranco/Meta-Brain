@@ -1,11 +1,18 @@
 
 import numpy as np
 import pytest
-
-from meta_brain.mario_probe import (PIPES_1_1, collect_probe_dataset, plot_probe, ridge_cv, run_probe,
-                                    smb_labels, time_features)
-from meta_brain.mario_rl import MarioRunner
 from test_mario_rl import small_reservoir
+
+from meta_brain.mario_probe import (
+    PIPES_1_1,
+    collect_probe_dataset,
+    plot_probe,
+    ridge_cv,
+    run_probe,
+    smb_labels,
+    time_features,
+)
+from meta_brain.mario_rl import MarioRunner
 
 
 class FakeSMB:
@@ -165,8 +172,7 @@ def test_sweep_probe_rows_and_plot(tmp_path):
     import matplotlib
 
     matplotlib.use("Agg")
-    from meta_brain.mario_probe import (collect_sweep_dataset, plot_sweep_probe, run_sweep_probe,
-                                        sweep_configs)
+    from meta_brain.mario_probe import collect_sweep_dataset, plot_sweep_probe, run_sweep_probe, sweep_configs
 
     configs = sweep_configs(gains=(0.5, 1.6), input_gains=(1.0, 4.0))
     assert configs == [(0.5, 1.0), (1.6, 1.0), (0.5, 4.0), (1.6, 4.0)]

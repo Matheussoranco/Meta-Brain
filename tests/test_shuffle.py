@@ -2,8 +2,7 @@ import numpy as np
 import pytest
 
 from meta_brain.graph import merge_duplicates, type_pair_index
-from meta_brain.shuffle import (degree_preserving_shuffle, in_out_degrees, random_sparse_graph,
-                                type_preserving_shuffle)
+from meta_brain.shuffle import degree_preserving_shuffle, in_out_degrees, random_sparse_graph, type_preserving_shuffle
 
 
 def random_graph(n=400, e=4000, n_types=12, seed=0):
