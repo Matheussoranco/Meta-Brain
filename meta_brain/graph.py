@@ -491,7 +491,9 @@ def _cache_key(files: DataFiles, min_weight: float, drop_self_loops: bool,
     for p in files.all():
         st = p.stat()
         parts += [p.name, str(st.st_size), str(int(st.st_mtime))]
-    return hashlib.sha1("|".join(parts).encode()).hexdigest()[:16]
+    # Cache-key fingerprint, not a security use; usedforsecurity=False keeps it
+    # working on FIPS-mode systems (digest value is unchanged).
+    return hashlib.sha1("|".join(parts).encode(), usedforsecurity=False).hexdigest()[:16]
 
 
 def save_cache(graph: ConnectomeArrays, path: Path) -> None:
