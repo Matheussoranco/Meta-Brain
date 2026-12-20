@@ -27,6 +27,11 @@ class FullBrainConfig:
     micro_steps: int = 4
     updates: int = 10_000
     epochs: int = 3
+    # Recompute BPTT boundary states under the current policy before each PPO
+    # epoch after the first, instead of replaying states collected under a
+    # stale policy. Checkpoints saved without this field cannot resume (the
+    # config mismatch guard rejects them); choose a new run folder.
+    burn_in: bool = True
     lr: float = 1e-4
     gamma: float = 0.99
     gae_lambda: float = 0.95
@@ -213,14 +218,41 @@ def generalized_advantages(rewards, values, next_values, dones, gamma, lam):
     return adv, adv + values
 
 
+@torch.no_grad()
+def burn_in_states(model, data, cfg):
+    """Recompute BPTT boundary states under the current policy.
+
+    RecurrentCollector stores the boundary states produced by the rollout
+    policy. Once PPO epochs start updating parameters, those states are stale:
+    they no longer correspond to what the current policy would produce at the
+    block boundaries. Replaying the rollout without gradients refreshes them so
+    every epoch replays from states consistent with the current parameters.
+    Mirrors RecurrentCollector.collect exactly (same masks, same images, first
+    boundary is the zero initial state).
+    """
+    states = []
+    state = model.initial_state(cfg.n_envs)
+    for t in range(cfg.rollout):
+        if t % cfg.bptt == 0:
+            states.append(state.clone())
+        state = state * (1 - data["resets"][t])[None, :]
+        _, _, state = model(data["images"][t], state)
+    return states
+
+
 def ppo_update(model, optimizer, data, cfg):
     adv = data["advantages"]
     adv = (adv - adv.mean()) / (adv.std(unbiased=False) + 1e-8)
     stats = []
-    for _ in range(cfg.epochs):
+    for epoch in range(cfg.epochs):
+        # Epoch 0 replays the states collected under the current policy; later
+        # epochs burn in refreshed states instead of reusing stale ones.
+        states = data["states"]
+        if epoch > 0 and cfg.burn_in:
+            states = burn_in_states(model, data, cfg)
         for block in torch.randperm(cfg.rollout // cfg.bptt).tolist():
             start = block * cfg.bptt
-            state = data["states"][block].detach()
+            state = states[block].detach()
             logits, vals = [], []
             for t in range(start, start + cfg.bptt):
                 state = state * (1 - data["resets"][t])[None, :]

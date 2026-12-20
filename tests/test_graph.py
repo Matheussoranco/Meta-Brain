@@ -4,8 +4,7 @@ import pyarrow as pa
 import pyarrow.feather as feather
 import pytest
 
-from meta_brain.graph import (NT_CODES, build_connectome, find_data_files, load_connectome,
-                              merge_duplicates, remap_ids)
+from meta_brain.graph import NT_CODES, build_connectome, find_data_files, load_connectome, merge_duplicates, remap_ids
 
 ANN = "body-annotations-male-cns-v1.0-minconf-0.5.feather"
 NT = "body-neurotransmitters-male-cns-v1.0.feather"

@@ -8,7 +8,7 @@
 4. Mantenha os parâmetros iniciais na primeira tentativa: `VISION=real`, `SEED=123`, `N_ENVS=4`, `BPTT=16`, `MICRO_STEPS=4`.
 5. A primeira sessão baixa os dados e monta o cache. A preparação pode ser demorada e exige mais RAM do que o treinamento. O notebook testa o emulador antes do download e testa gradientes/memória no grafo completo antes do treinamento.
 
-Não instale `requirements.txt` inteiro no Colab: ele contém ferramentas de outras partes do projeto. A célula de instalação instala apenas os pacotes necessários e preserva o PyTorch com CUDA fornecido pelo Colab.
+Não rode `pip install -e .` no Colab: isso reinstalaria torch e NumPy por cima da stack fornecida pelo Colab (perdendo CUDA). A célula de instalação instala apenas os pacotes necessários e preserva o PyTorch com CUDA fornecido pelo Colab. As dependências e extras canônicos do projeto ficam em `pyproject.toml`.
 
 ## Onde ficam os arquivos
 

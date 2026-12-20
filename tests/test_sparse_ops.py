@@ -3,8 +3,7 @@ import pytest
 import torch
 
 from meta_brain.graph import merge_duplicates
-from meta_brain.sparse_ops import (SparseStructure, _edge_grad, propagate, reference_propagate,
-                                   sparse_propagate)
+from meta_brain.sparse_ops import SparseStructure, _edge_grad, propagate, reference_propagate, sparse_propagate
 
 
 def make_structure(n=60, e=500, seed=0, **kw):

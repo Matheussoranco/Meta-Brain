@@ -3,10 +3,10 @@ import importlib.util
 import numpy as np
 import pytest
 import torch
+from test_mario_rl import small_graph
 
 from meta_brain.mario_rl import make_mario_env
 from meta_brain.mario_trainable import FullBrainConfig, TrainableBrain, run_full_brain
-from test_mario_rl import small_graph
 
 
 @pytest.mark.skipif(importlib.util.find_spec("gym_super_mario_bros") is None, reason="emulator not installed")

@@ -645,7 +645,9 @@ except ImportError:
 
 
 def source_digest() -> str:
-    h = hashlib.sha1()
+    # Content fingerprint, not a security use; usedforsecurity=False keeps it
+    # working on FIPS-mode systems (digest value is unchanged).
+    h = hashlib.sha1(usedforsecurity=False)
     for name in MODULES:
         h.update((ROOT / "meta_brain" / f"{name}.py").read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()[:12]

@@ -64,8 +64,7 @@ def load_full_connectome(data_dir: Path, min_neurons: int, min_edges: int) -> Di
 
 
 def main() -> None:
-    from meta_brain.mario_rl import (MarioSettings, PPOConfig, compare_vision_conditions, make_mario_env,
-                                     run_experiment)
+    from meta_brain.mario_rl import MarioSettings, PPOConfig, compare_vision_conditions, make_mario_env, run_experiment
     from meta_brain.sparse_ops import SparseStructure
 
     parser = argparse.ArgumentParser()

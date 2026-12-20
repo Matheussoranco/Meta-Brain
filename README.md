@@ -1,5 +1,9 @@
 # Meta-Brain
 
+## What this project is
+
+**Meta-Brain trains policies constrained by a biological connectome. It is not a meta-learning project and not a spiking-network simulator.** The active pipeline maps Mario frames onto neurons of the *Drosophila* male CNS connectome, propagates activity through the fixed signed wiring, and trains everything downstream of the synapses — visual encoder, per-cell-type recurrent gains, motor heads — with PPO (V2 trains only the readout; V3 trains the encoder, dynamics parameters and heads). The name is historical: the original v1 ambition (MAML/Reptile meta-learning on a differentiable SNN) never trained on task data and is archived under [`legacy/v1/`](legacy/README.md). Whether the project should be renamed to match what the code does is an open decision for the maintainer.
+
 ## Start here: trainable full-connectome Mario on Colab Pro (V3)
 
 Upload **[`notebooks/colab_full_brain_mario_v3.ipynb`](notebooks/colab_full_brain_mario_v3.ipynb)** to [Google Colab](https://colab.research.google.com/), select a GPU runtime (high RAM if available), and run its cells in order. It is self-contained and does not require a repository clone or a local GPU. Authorize Google Drive to preserve data, graph cache, checkpoints and results between sessions.
@@ -26,7 +30,7 @@ python scripts/build_colab_mario_v3_notebook.py
 The same experiment has a remote/local CUDA CLI:
 
 ```bash
-python scripts/full_brain_mario_v3.py --download --updates 10000 --hours 3
+python meta_brain_cli.py --download --updates 10000 --hours 3
 ```
 
 ## V2 background and historical results
@@ -171,7 +175,7 @@ The current experiment is therefore best described as:
 
 > Frozen connectome reservoir + trainable motor readout + visual reinforcement learning.
 
-It is not yet a full MAML experiment. The repository contains MAML and related metalearning components, but the Mario result is driven by reinforcement learning of the readout only.
+It is not a meta-learning experiment. The original MAML/Reptile/SNN components are archived under `legacy/v1/` (they never trained on task data); the Mario result is driven by reinforcement learning of the readout only.
 
 ## Reproducing the self-contained Colab experiment
 
@@ -226,48 +230,52 @@ Linux/macOS:
 source .venv/bin/activate
 ```
 
-Install dependencies:
+Install the package (dependencies and extras are declared in `pyproject.toml`):
 
 ```bash
-pip install -r requirements.txt
-pip install -e .
+pip install -e ".[dev]"
 ```
 
-`pip install -e .` installs the `meta_brain` library. The older MAML/Reptile
-pipeline under `training/` is not installed; run it from the repository root:
+The core dependencies already include the full experiment stack (torch, the
+MaleCNS data readers and the pinned Mario emulator). Extras: `dev` adds
+pytest/ruff/ipython, `video` adds the OpenCV `save_video` fallback for hosts
+without ffmpeg, `notebooks` adds Jupyter for running the Colab notebooks
+locally. The CLI trains the active V3 pipeline (connectome-constrained
+recurrent PPO):
 
 ```bash
 python meta_brain_cli.py --help
 ```
 
+The archived v1 MAML/Reptile/SNN stack lives under `legacy/v1/`
+(`python legacy/v1/cli.py --help`); see [`legacy/README.md`](legacy/README.md).
+
 ## Project structure
 
 ```text
 Meta-Brain/
-├── meta_brain/          # graph loader, sparse ops, Mario RL (installed package)
-├── config/
-│   └── config.yaml
-├── connectome/
-│   └── loader.py
-├── simulator/
-│   └── snn.py
-├── environment/
-│   └── mario_env.py
-├── metalearning/
-│   └── algorithms.py
-├── training/
-│   └── train.py
-├── notebooks/
-│   ├── colab_sizable_brain_test.ipynb
-│   └── colab_full_brain_mario_v2.ipynb
+├── meta_brain/               # installed package
+│   ├── graph.py              # MaleCNS loader, audit report, cache
+│   ├── shuffle.py            # null-model controls (degree/type-preserving, random sparse)
+│   ├── sparse_ops.py         # sparse propagation with a custom backward
+│   ├── mario_rl.py           # V2: frozen connectome + trainable readout
+│   ├── mario_trainable.py    # V3: trainable full-connectome recurrent PPO
+│   ├── ablation.py           # paired real-vs-null graph ablation
+│   ├── colab_mario.py        # self-contained Colab runtime
+│   └── mario_probe.py        # linear-probe diagnostics
+├── meta_brain_cli.py         # CLI: V3 training (see --help)
+├── legacy/
+│   ├── README.md             # what is archived and why
+│   └── v1/                   # archived MAML/Reptile/SNN stack (own CLI + tests)
+├── notebooks/                # generated, self-contained Colab notebooks
 ├── scripts/
 │   ├── download_data.py
-│   └── full_brain_mario_v2.py
-├── data/
-│   └── connectome/
-├── tests/
-├── requirements.txt
-├── setup.py
+│   ├── run_ablation.py       # paired ablation CLI
+│   ├── full_brain_mario_v2.py
+│   └── build_colab_*.py      # notebook generators
+├── data/connectome/
+├── tests/                    # main suite (legacy tests: legacy/v1/tests)
+├── pyproject.toml            # metadata, dependencies, extras, ruff/pytest config
 └── README.md
 ```
 
@@ -277,6 +285,7 @@ Groundwork for training cell-type parameters through the full connectome:
 
 - `meta_brain/graph.py`: vectorized MaleCNS v1.0 loader for the three flat-connectome files. It keeps `Traced` bodies, joins the neurotransmitter table, streams the ~152M-row weights table by Arrow record batch, remaps body ids with NumPy, sums any repeated pairs (none in v1.0) and caches the result under `data/connectome/cache/`. A `LoadReport` accounts for every edge row (retained, dropped or merged), and cell-type and type-pair indices come with the graph.
 - `meta_brain/shuffle.py`: null-model controls. Includes a degree-preserving shuffle, a type-preserving shuffle (keeps the type-to-type connectivity table and per-block degrees) and a random sparse graph of matching size.
+- `meta_brain/ablation.py`: paired graph ablation for the V3 pipeline. Trains the same model on the real graph and on null graphs (type-preserving shuffle, random sparse) with identical seed, config, sensory/motor indices and verified-equal trainable-parameter counts; `scripts/run_ablation.py` writes `ablation_results.json` with the real-minus-null gaps. One seed smoke-tests the harness; conclusions need multiple seeds.
 - `meta_brain/sparse_ops.py`: `sparse_propagate`, a CSR propagation with a custom backward. It saves only the `N x B` activation per call instead of an `E x B` edge tensor, so BPTT over many micro-steps fits in memory.
 
 ```bash

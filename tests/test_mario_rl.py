@@ -7,9 +7,20 @@ import pytest
 import torch
 
 from meta_brain.graph import merge_duplicates
-from meta_brain.mario_rl import (BatchedRollout, ConnectomeReservoir, MarioRunner, PPOConfig,
-                                 ReadoutPolicy, code_dim, encode_frame, evaluate, save_video,
-                                 summarize, train_ppo, warmup_normalization)
+from meta_brain.mario_rl import (
+    BatchedRollout,
+    ConnectomeReservoir,
+    MarioRunner,
+    PPOConfig,
+    ReadoutPolicy,
+    code_dim,
+    encode_frame,
+    evaluate,
+    save_video,
+    summarize,
+    train_ppo,
+    warmup_normalization,
+)
 from meta_brain.sparse_ops import SparseStructure
 
 
