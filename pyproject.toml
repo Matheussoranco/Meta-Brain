@@ -41,6 +41,12 @@ dev = [
 ]
 # save_video fallback for hosts without ffmpeg
 video = ["opencv-python>=4.8"]
+# Archived v1 stack: its tests still run in CI under a relaxed gate, and the
+# modules they import need these (dropped by the requirements.txt migration).
+legacy = [
+    "pyyaml>=6.0",
+    "tqdm>=4.65",
+]
 notebooks = [
     "jupyter>=1.0",
     "ipykernel>=6.25",
