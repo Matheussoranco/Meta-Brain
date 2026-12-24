@@ -52,8 +52,10 @@ def test_type_preserving_shuffle_keeps_type_pair_table_and_block_degrees():
     for a, b in zip(in_out_degrees(pre, post, n), in_out_degrees(p2, q2, n)):
         np.testing.assert_array_equal(a, b)
     n_types = int(cell_type.max()) + 1
+
     def in_by_type(p, q):
         return np.bincount(q.astype(np.int64) * n_types + cell_type[p], minlength=n * n_types)
+
     np.testing.assert_array_equal(in_by_type(pre, post), in_by_type(p2, q2))
     assert set(zip(pre.tolist(), post.tolist())) != set(zip(p2.tolist(), q2.tolist()))
 
@@ -75,8 +77,7 @@ def test_unrepairable_block_is_reported_not_hidden():
 
     pre = np.array([0, 1], np.int32)
     post = np.array([1, 0], np.int32)
-    (p2, q2, _), rep = degree_preserving_shuffle(pre, post, np.ones(2, np.float32), 2, seed=0,
-                                                 max_rounds=5)
+    (p2, q2, _), rep = degree_preserving_shuffle(pre, post, np.ones(2, np.float32), 2, seed=0, max_rounds=5)
     assert len(p2) + rep.residual_self_loops_dropped + rep.residual_duplicates_merged == 2
 
 

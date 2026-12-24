@@ -1,4 +1,3 @@
-
 import numpy as np
 import pytest
 from test_mario_rl import small_reservoir
@@ -39,7 +38,7 @@ class FakeSMB:
         dx = self.goomba - self.x
         if 0 <= dx < 200:
             col = 40 + int(dx)
-            frame[150:200, col:col + 16] = 255
+            frame[150:200, col : col + 16] = 255
         return frame
 
     def step(self, action):
@@ -190,9 +189,14 @@ def test_sweep_probe_rows_and_plot(tmp_path):
 
 def test_probe_handles_missing_targets():
     data = {k: np.zeros(10, np.float32) for k in ("mario_x", "goomba_near", "pipe_dx")}
-    data.update(goomba_dx=np.full(10, np.nan, np.float32), step=np.arange(10), episode=np.zeros(10, int),
-                motor_real=np.zeros((10, 3), np.float32), motor_clock=np.zeros((10, 3), np.float32),
-                visual_code=np.zeros((10, 4), np.float32))
+    data.update(
+        goomba_dx=np.full(10, np.nan, np.float32),
+        step=np.arange(10),
+        episode=np.zeros(10, int),
+        motor_real=np.zeros((10, 3), np.float32),
+        motor_clock=np.zeros((10, 3), np.float32),
+        visual_code=np.zeros((10, 4), np.float32),
+    )
     result = run_probe(data)
     assert all(np.isnan(v) for v in result["scores"]["goomba_dx"].values())
 

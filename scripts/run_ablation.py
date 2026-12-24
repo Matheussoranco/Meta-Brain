@@ -25,8 +25,7 @@ from meta_brain.mario_trainable import FullBrainConfig  # noqa: E402
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data-dir", default="data/connectome")
     parser.add_argument("--out-dir", default="results/ablation")
     parser.add_argument("--download", action="store_true")
@@ -46,11 +45,13 @@ def main():
     if unknown:
         parser.error(f"unknown arms {unknown}; expected a subset of {list(ABLATION_ARMS)}")
 
-    device = torch.device(args.device if args.device != "auto"
-                          else ("cuda" if torch.cuda.is_available() else "cpu"))
+    device = torch.device(args.device if args.device != "auto" else ("cuda" if torch.cuda.is_available() else "cpu"))
     if device.type == "cpu" and args.min_neurons >= 100_000:
-        print("WARNING: full-scale ablation on CPU will be extremely slow; "
-              "use --device cuda or lower --min-neurons for synthetic data.", flush=True)
+        print(
+            "WARNING: full-scale ablation on CPU will be extremely slow; "
+            "use --device cuda or lower --min-neurons for synthetic data.",
+            flush=True,
+        )
     if args.download:
         fetch_data(args.data_dir)
     graph = load_connectome(args.data_dir)
@@ -58,17 +59,28 @@ def main():
         raise RuntimeError(
             f"Full-scale guard failed: {graph.n:,} neurons and {graph.e:,} edges "
             f"(need {args.min_neurons:,}/{args.min_edges:,}; lower --min-neurons/--min-edges "
-            f"for synthetic data)")
+            f"for synthetic data)"
+        )
     from meta_brain.mario_rl import make_mario_env
 
     probe, actions = make_mario_env()
     probe.close()
-    cfg = FullBrainConfig(updates=args.updates, max_hours=args.hours, n_envs=args.envs,
-                          bptt=args.bptt, seed=args.seed)
-    summary = run_paired_ablation(graph, cfg, lambda: make_mario_env()[0], args.out_dir,
-                                  arms=arms, n_actions=len(actions), device=device, log=print)
-    print(json.dumps({"matched_parameters": summary["matched_parameters"],
-                      "arms": summary["arms"]}, indent=2, default=float))
+    cfg = FullBrainConfig(updates=args.updates, max_hours=args.hours, n_envs=args.envs, bptt=args.bptt, seed=args.seed)
+    summary = run_paired_ablation(
+        graph,
+        cfg,
+        lambda: make_mario_env()[0],
+        args.out_dir,
+        arms=arms,
+        n_actions=len(actions),
+        device=device,
+        log=print,
+    )
+    print(
+        json.dumps(
+            {"matched_parameters": summary["matched_parameters"], "arms": summary["arms"]}, indent=2, default=float
+        )
+    )
 
 
 if __name__ == "__main__":

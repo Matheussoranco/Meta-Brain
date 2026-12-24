@@ -175,7 +175,6 @@ class MarioEnv:
         ], dtype=np.float32)
     
     def decode_motor_output(self, motor_rates: Dict[int, float]) -> int:
-        # Simple decoding: map specific DN types to actions
         action_values = np.zeros(self.action_space.n)
         
 

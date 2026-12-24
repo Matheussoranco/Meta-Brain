@@ -8,7 +8,7 @@ from pathlib import Path
 
 def check_gsutil():
     try:
-        subprocess.run(['gsutil', 'version'], capture_output=True, check=True)
+        subprocess.run(["gsutil", "version"], capture_output=True, check=True)
         return True
     except (subprocess.CalledProcessError, FileNotFoundError):
         return False
@@ -18,9 +18,7 @@ def download_with_gsutil(source: str, dest: Path):
     print(f"Downloading {source} -> {dest}")
     dest.parent.mkdir(parents=True, exist_ok=True)
 
-    result = subprocess.run([
-        'gsutil', '-m', 'cp', '-r', source, str(dest)
-    ], capture_output=True, text=True)
+    result = subprocess.run(["gsutil", "-m", "cp", "-r", source, str(dest)], capture_output=True, text=True)
 
     if result.returncode != 0:
         print(f"Error: {result.stderr}")
@@ -34,9 +32,7 @@ def download_with_wget(url: str, dest: Path):
     print(f"Downloading {url} -> {dest}")
     dest.parent.mkdir(parents=True, exist_ok=True)
 
-    result = subprocess.run([
-        'wget', '-c', '-O', str(dest), url
-    ], capture_output=True, text=True)
+    result = subprocess.run(["wget", "-c", "-O", str(dest), url], capture_output=True, text=True)
 
     if result.returncode != 0:
         print(f"Error: {result.stderr}")
@@ -47,17 +43,21 @@ def download_with_wget(url: str, dest: Path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Download MaleCNS connectome data')
-    parser.add_argument('--data-dir', default='data/connectome',
-                        help='Directory to store data (default: data/connectome)')
-    parser.add_argument('--version', default='v1.0', choices=['v1.0'],
-                        help='Dataset version (default: v1.0)')
-    parser.add_argument('--files', nargs='+',
-                        choices=['annotations', 'neurotransmitters', 'weights', 'all'],
-                        default=['annotations', 'neurotransmitters', 'weights'],
-                        help='Files to download (default: all three v1.0 files)')
-    parser.add_argument('--method', choices=['gsutil', 'wget', 'fsspec'], default='gsutil',
-                        help='Download method (default: gsutil)')
+    parser = argparse.ArgumentParser(description="Download MaleCNS connectome data")
+    parser.add_argument(
+        "--data-dir", default="data/connectome", help="Directory to store data (default: data/connectome)"
+    )
+    parser.add_argument("--version", default="v1.0", choices=["v1.0"], help="Dataset version (default: v1.0)")
+    parser.add_argument(
+        "--files",
+        nargs="+",
+        choices=["annotations", "neurotransmitters", "weights", "all"],
+        default=["annotations", "neurotransmitters", "weights"],
+        help="Files to download (default: all three v1.0 files)",
+    )
+    parser.add_argument(
+        "--method", choices=["gsutil", "wget", "fsspec"], default="gsutil", help="Download method (default: gsutil)"
+    )
 
     args = parser.parse_args()
 
@@ -68,39 +68,39 @@ def main():
     base_https = "https://storage.googleapis.com/flyem-male-cns/v1.0/connectome-data/flat-connectome"
 
     file_map = {
-        'annotations': {
-            'gcs': f"{base_gcs}/body-annotations-male-cns-v1.0-minconf-0.5.feather",
-            'https': f"{base_https}/body-annotations-male-cns-v1.0-minconf-0.5.feather",
-            'filename': "body-annotations-male-cns-v1.0-minconf-0.5.feather",
-            'size_mb': 13,
+        "annotations": {
+            "gcs": f"{base_gcs}/body-annotations-male-cns-v1.0-minconf-0.5.feather",
+            "https": f"{base_https}/body-annotations-male-cns-v1.0-minconf-0.5.feather",
+            "filename": "body-annotations-male-cns-v1.0-minconf-0.5.feather",
+            "size_mb": 13,
         },
-        'neurotransmitters': {
-            'gcs': f"{base_gcs}/body-neurotransmitters-male-cns-v1.0.feather",
-            'https': f"{base_https}/body-neurotransmitters-male-cns-v1.0.feather",
-            'filename': "body-neurotransmitters-male-cns-v1.0.feather",
-            'size_mb': 42,
+        "neurotransmitters": {
+            "gcs": f"{base_gcs}/body-neurotransmitters-male-cns-v1.0.feather",
+            "https": f"{base_https}/body-neurotransmitters-male-cns-v1.0.feather",
+            "filename": "body-neurotransmitters-male-cns-v1.0.feather",
+            "size_mb": 42,
         },
-        'weights': {
-            'gcs': f"{base_gcs}/connectome-weights-male-cns-v1.0-minconf-0.5.feather",
-            'https': f"{base_https}/connectome-weights-male-cns-v1.0-minconf-0.5.feather",
-            'filename': "connectome-weights-male-cns-v1.0-minconf-0.5.feather",
-            'size_mb': 1100,
+        "weights": {
+            "gcs": f"{base_gcs}/connectome-weights-male-cns-v1.0-minconf-0.5.feather",
+            "https": f"{base_https}/connectome-weights-male-cns-v1.0-minconf-0.5.feather",
+            "filename": "connectome-weights-male-cns-v1.0-minconf-0.5.feather",
+            "size_mb": 1100,
         },
     }
 
-    if args.method == 'gsutil':
+    if args.method == "gsutil":
         if not check_gsutil():
             print("gsutil not found. Install Google Cloud SDK: https://cloud.google.com/sdk")
             print("Falling back to wget...")
-            args.method = 'wget'
+            args.method = "wget"
 
-    if 'all' in args.files:
+    if "all" in args.files:
         files_to_download = list(file_map.keys())
     else:
         files_to_download = args.files
 
     print(f"Downloading MaleCNS {args.version} data to {data_dir}")
-    total_size = sum(file_map[f]['size_mb'] for f in files_to_download)
+    total_size = sum(file_map[f]["size_mb"] for f in files_to_download)
     print(f"Files: {files_to_download} (~{total_size} MB total)")
     print(f"Method: {args.method}")
     print()
@@ -112,20 +112,22 @@ def main():
             continue
 
         info = file_map[file_key]
-        source = info['gcs'] if args.method == 'gsutil' else info['https']
-        dest = data_dir / info['filename']
+        source = info["gcs"] if args.method == "gsutil" else info["https"]
+        dest = data_dir / info["filename"]
 
         print(f"[{file_key}] {info['filename']} (~{info['size_mb']} MB)")
 
-        if args.method == 'gsutil':
+        if args.method == "gsutil":
             ok = download_with_gsutil(source, dest)
-        elif args.method == 'fsspec':
+        elif args.method == "fsspec":
             try:
                 import fsspec
+
                 fs = fsspec.filesystem("gcs", token="anon")
                 gcs_path = source.replace("gs://", "")
                 with fs.open(gcs_path, "rb") as src, open(dest, "wb") as dst:
                     import shutil
+
                     shutil.copyfileobj(src, dst)
                 print("  Downloaded via fsspec")
                 ok = True
@@ -133,7 +135,7 @@ def main():
                 print(f"  fsspec failed: {e}")
                 ok = False
         else:
-            ok = download_with_wget(info['https'], dest)
+            ok = download_with_wget(info["https"], dest)
 
         if not ok:
             success = False
@@ -149,5 +151,5 @@ def main():
         sys.exit(1)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

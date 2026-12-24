@@ -10,34 +10,44 @@ ANN = "body-annotations-male-cns-v1.0-minconf-0.5.feather"
 NT = "body-neurotransmitters-male-cns-v1.0.feather"
 WEIGHTS = "connectome-weights-male-cns-v1.0-minconf-0.5.feather"
 
-FLAT_EDGES = pd.DataFrame({
-    "body_pre":  [10, 10, 20, 30, 99, 40, 50, 10, 20, 40, 60, 10, 30],
-    "body_post": [20, 30, 30, 40, 10, 98, 50, 20, 10, 50, 10, 60, 40],
-    "weight":    [5,  3,  1,  7,  2,  4,  6,  2,  0,  9,  3,  3,  1],
-})
+FLAT_EDGES = pd.DataFrame(
+    {
+        "body_pre": [10, 10, 20, 30, 99, 40, 50, 10, 20, 40, 60, 10, 30],
+        "body_post": [20, 30, 30, 40, 10, 98, 50, 20, 10, 50, 10, 60, 40],
+        "weight": [5, 3, 1, 7, 2, 4, 6, 2, 0, 9, 3, 3, 1],
+    }
+)
 
 
 def write_flat(tmp_path, edges=FLAT_EDGES, chunksize=4):
-    ann = pd.DataFrame({
-        "bodyId": [50, 10, 40, 20, 30, 60],
-        "status": ["Traced"] * 5 + ["Orphan"],
-        "type": ["T1", "T1", "", "T2", None, "T9"],
-        "superclass": ["ol_sensory", "ol_sensory", "descending_neuron", "cb_intrinsic",
-                       "cb_intrinsic", "cb_intrinsic"],
-        "class": ["photoreceptor", "photoreceptor", "dn", "x", "y", "z"],
-        "somaSide": ["L", "R", "L", "R", None, "L"],
-    })
-    nt = pd.DataFrame({
-        "body": [10, 20, 30, 40, 50, 60, 999],
-        "consensus_nt": ["gaba", None, "unclear", "glutamate", "acetylcholine", "gaba", "gaba"],
-        "predicted_nt": ["gaba", "acetylcholine", "serotonin", "glutamate", "acetylcholine",
-                         "gaba", "gaba"],
-        "predicted_nt_prob": [0.9, 0.8, 0.4, 0.95, 0.99, 0.7, 0.5],
-    })
+    ann = pd.DataFrame(
+        {
+            "bodyId": [50, 10, 40, 20, 30, 60],
+            "status": ["Traced"] * 5 + ["Orphan"],
+            "type": ["T1", "T1", "", "T2", None, "T9"],
+            "superclass": [
+                "ol_sensory",
+                "ol_sensory",
+                "descending_neuron",
+                "cb_intrinsic",
+                "cb_intrinsic",
+                "cb_intrinsic",
+            ],
+            "class": ["photoreceptor", "photoreceptor", "dn", "x", "y", "z"],
+            "somaSide": ["L", "R", "L", "R", None, "L"],
+        }
+    )
+    nt = pd.DataFrame(
+        {
+            "body": [10, 20, 30, 40, 50, 60, 999],
+            "consensus_nt": ["gaba", None, "unclear", "glutamate", "acetylcholine", "gaba", "gaba"],
+            "predicted_nt": ["gaba", "acetylcholine", "serotonin", "glutamate", "acetylcholine", "gaba", "gaba"],
+            "predicted_nt_prob": [0.9, 0.8, 0.4, 0.95, 0.99, 0.7, 0.5],
+        }
+    )
     ann.to_feather(tmp_path / ANN)
     nt.to_feather(tmp_path / NT)
-    feather.write_feather(pa.Table.from_pandas(edges, preserve_index=False), tmp_path / WEIGHTS,
-                          chunksize=chunksize)
+    feather.write_feather(pa.Table.from_pandas(edges, preserve_index=False), tmp_path / WEIGHTS, chunksize=chunksize)
     return find_data_files(tmp_path)
 
 
@@ -142,8 +152,14 @@ def test_cache_roundtrip_and_invalidation(tmp_path):
 
 
 def test_legacy_layout_still_loads(tmp_path):
-    meta = pd.DataFrame({"bodyId": [1, 2, 3], "superclass": ["ol_sensory", "cb_intrinsic", "dn"],
-                         "type": ["A", "B", "C"], "predictedNt": ["acetylcholine", "gaba", "ach"]})
+    meta = pd.DataFrame(
+        {
+            "bodyId": [1, 2, 3],
+            "superclass": ["ol_sensory", "cb_intrinsic", "dn"],
+            "type": ["A", "B", "C"],
+            "predictedNt": ["acetylcholine", "gaba", "ach"],
+        }
+    )
     edges = pd.DataFrame({"bodyId_pre": [1, 2, 2], "bodyId_post": [2, 3, 3], "weight": [4, 1, 2]})
     meta.to_feather(tmp_path / "malecns_v1_0_meta.feather")
     edges.to_feather(tmp_path / "malecns_v1_0_simple_edgelist.feather")
@@ -170,7 +186,8 @@ def test_remap_and_merge_helpers():
     assert ok.tolist() == [True, False, True, False]
     assert idx[ok].tolist() == [2, 0]
 
-    pre, post, count, merged = merge_duplicates(np.array([0, 1, 0]), np.array([1, 2, 1]),
-                                                np.array([1.0, 2.0, 3.0], np.float32), 3)
+    pre, post, count, merged = merge_duplicates(
+        np.array([0, 1, 0]), np.array([1, 2, 1]), np.array([1.0, 2.0, 3.0], np.float32), 3
+    )
     assert merged == 1
     assert list(zip(pre.tolist(), post.tolist(), count.tolist())) == [(0, 1, 4.0), (1, 2, 2.0)]

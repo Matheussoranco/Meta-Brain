@@ -46,27 +46,57 @@ def real_graph(data_dir: str) -> dict:
     readout = g.descending_indices()
     if len(readout) == 0:
         readout = g.motor_indices()
-    return dict(n=g.n, pre=g.pre, post=g.post, count=g.count, cell_type=g.cell_type,
-                n_types=g.n_types, sign=g.sign(), readout=readout, source=str(data_dir))
+    return dict(
+        n=g.n,
+        pre=g.pre,
+        post=g.post,
+        count=g.count,
+        cell_type=g.cell_type,
+        n_types=g.n_types,
+        sign=g.sign(),
+        readout=readout,
+        source=str(data_dir),
+    )
 
 
 def run(args) -> dict:
     device = torch.device(args.device)
     t0 = time.perf_counter()
-    graph = real_graph(args.data_dir) if args.data_dir else synthetic_graph(
-        args.neurons, args.edges, args.types, args.seed)
-    tensors = prepare_tensors(graph["n"], graph["pre"], graph["post"], graph["count"], graph["sign"],
-                              graph["cell_type"], graph["n_types"], graph["readout"], device,
-                              index_dtype=getattr(torch, args.index_dtype))
+    graph = (
+        real_graph(args.data_dir) if args.data_dir else synthetic_graph(args.neurons, args.edges, args.types, args.seed)
+    )
+    tensors = prepare_tensors(
+        graph["n"],
+        graph["pre"],
+        graph["post"],
+        graph["count"],
+        graph["sign"],
+        graph["cell_type"],
+        graph["n_types"],
+        graph["readout"],
+        device,
+        index_dtype=getattr(torch, args.index_dtype),
+    )
     tensors["structure"].edge_chunk = args.edge_chunk
     setup_s = time.perf_counter() - t0
-    row = bptt_workload(**tensors, op=args.op, batch=args.batch, frames=args.frames,
-                        micro_steps=args.micro_steps, use_checkpoint=args.checkpoint,
-                        iters=args.iters, warmup=args.warmup, seed=args.seed)
-    row.update(graph_source=graph["source"], device=str(device), torch=torch.__version__,
-               device_name=(torch.cuda.get_device_name(device) if device.type == "cuda"
-                            else platform.processor()),
-               setup_s=round(setup_s, 2))
+    row = bptt_workload(
+        **tensors,
+        op=args.op,
+        batch=args.batch,
+        frames=args.frames,
+        micro_steps=args.micro_steps,
+        use_checkpoint=args.checkpoint,
+        iters=args.iters,
+        warmup=args.warmup,
+        seed=args.seed,
+    )
+    row.update(
+        graph_source=graph["source"],
+        device=str(device),
+        torch=torch.__version__,
+        device_name=(torch.cuda.get_device_name(device) if device.type == "cuda" else platform.processor()),
+        setup_s=round(setup_s, 2),
+    )
     return row
 
 

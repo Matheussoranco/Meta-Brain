@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import hashlib
@@ -44,7 +43,7 @@ INSTALL = """# Colab already ships torch, numpy, pandas and matplotlib.
 # No -U: upgrading pyarrow/requests breaks packages Colab pins (google-colab, cudf).
 !pip -q install pyarrow psutil requests"""
 
-CONFIG = r'''import gc, json, os, platform, shutil, sys, time, zipfile
+CONFIG = r"""import gc, json, os, platform, shutil, sys, time, zipfile
 from dataclasses import asdict
 from pathlib import Path
 
@@ -110,9 +109,9 @@ RESULTS = {
     "config": {"statuses": list(STATUSES), "min_weight": MIN_WEIGHT, "micro_steps": MICRO_STEPS,
                "bench": BENCH, "min_neurons": MIN_NEURONS, "min_edges": MIN_EDGES},
 }
-print(json.dumps(RESULTS["environment"], indent=2))'''
+print(json.dumps(RESULTS["environment"], indent=2))"""
 
-DRIVE = r'''# Optional: keep the 1.2 GB download and the graph cache on Google Drive between sessions.
+DRIVE = r"""# Optional: keep the 1.2 GB download and the graph cache on Google Drive between sessions.
 DRIVE_DATA = None
 if USE_DRIVE:
     try:
@@ -124,13 +123,13 @@ if USE_DRIVE:
         print("Drive cache:", DRIVE_DATA, "| graph cache:", CACHE_DIR)
     except Exception as exc:  # Drive is a convenience, never a requirement
         print("Drive not mounted:", type(exc).__name__, str(exc)[:120])
-print("data:", DATA_DIR, "| graph cache:", CACHE_DIR, "| outputs:", OUT_DIR)'''
+print("data:", DATA_DIR, "| graph cache:", CACHE_DIR, "| outputs:", OUT_DIR)"""
 
 DATA_MD = """## 1. Dados oficiais do MaleCNS v1.0
 
 São os três arquivos da *flat connectome* publicados em [male-cns.janelia.org/download](https://male-cns.janelia.org/download/). O de pesos tem ~152 milhões de linhas, uma por par de corpos conectados. A maioria envolve fragmentos não rastreados; com só os neurônios `Traced` sobram ~25,6 milhões de arestas."""
 
-DOWNLOAD = r'''import requests
+DOWNLOAD = r"""import requests
 
 BASE = "https://storage.googleapis.com/flyem-male-cns/v1.0/connectome-data/flat-connectome"
 FILES = [
@@ -172,7 +171,7 @@ else:
     for name in FILES:
         print(fetch(name), flush=True)
     print(f"data ready in {time.time() - t0:.0f}s")
-print(sorted(p.name for p in DATA_DIR.glob("*.feather")))'''
+print(sorted(p.name for p in DATA_DIR.glob("*.feather")))"""
 
 LIB_MD = """## 2. Biblioteca embutida
 
@@ -182,7 +181,7 @@ M0_LOAD_MD = """## 3. M0: carga, cache e auditoria das arestas
 
 A primeira execução monta o grafo a partir dos arquivos e grava o cache. Em seguida o notebook recarrega do cache para medir o tempo do critério. O relatório precisa fechar a conta: lidas = mantidas + descartadas + mescladas."""
 
-M0_LOAD = r'''t0 = time.perf_counter()
+M0_LOAD = r"""t0 = time.perf_counter()
 graph = load_connectome(DATA_DIR, CACHE_DIR, min_weight=MIN_WEIGHT, statuses=STATUSES)
 first_call_s = time.perf_counter() - t0
 built_this_run = not graph.report.from_cache
@@ -220,9 +219,9 @@ RESULTS["m0_load"] = {
 }
 print(f"\ncache load: {cache_load_s:.1f}s | first call: {first_call_s:.1f}s "
       f"({'built' if built_this_run else 'cached'})")
-print(json.dumps({k: v for k, v in RESULTS["m0_load"].items() if k != "report"}, indent=2))'''
+print(json.dumps({k: v for k, v in RESULTS["m0_load"].items() if k != "report"}, indent=2))"""
 
-M0_PLOTS = r'''import matplotlib.pyplot as plt
+M0_PLOTS = r"""import matplotlib.pyplot as plt
 
 fig, axes = plt.subplots(2, 3, figsize=(17, 9))
 
@@ -281,7 +280,7 @@ ax.set_title(f"Neurons per cell type ({graph.n_types:,} types, {r.n_type_pairs:,
 fig.suptitle(f"MaleCNS v1.0 ({', '.join(STATUSES)}): {graph.n:,} neurons, {graph.e:,} edges")
 fig.tight_layout()
 fig.savefig(OUT_DIR / "m0_connectome.png", dpi=150)
-plt.show()'''
+plt.show()"""
 
 SHUFFLE_MD = """## 4. M0: controles nulos
 
@@ -295,7 +294,7 @@ Cada controle reembaralha só o que precisa:
 
 A reciprocidade e a sobreposição com o grafo original mostram quanto de estrutura cada controle remove."""
 
-SHUFFLE = r'''def edge_key(pre, post, n):
+SHUFFLE = r"""def edge_key(pre, post, n):
     return post.astype(np.int64) * n + pre.astype(np.int64)
 
 
@@ -363,9 +362,9 @@ for name, make in controls.items():
 shuffles = pd.DataFrame(rows).set_index("control")
 shuffles.to_csv(OUT_DIR / "m0_shuffles.csv")
 RESULTS["m0_shuffles"] = shuffles.reset_index().to_dict(orient="records")
-shuffles'''
+shuffles"""
 
-SHUFFLE_PLOTS = r'''fig, axes = plt.subplots(1, 3, figsize=(17, 4.5))
+SHUFFLE_PLOTS = r"""fig, axes = plt.subplots(1, 3, figsize=(17, 4.5))
 names = list(shuffles.index)
 palette = ["#4c4c4c", "#4878d0", "#6acc64", "#d65f5f"]
 
@@ -395,7 +394,7 @@ ax.legend(markerscale=4)
 fig.tight_layout()
 fig.savefig(OUT_DIR / "m0_shuffles.png", dpi=150)
 plt.show()
-shuffles[["in_out_degree_preserved", "out_strength_preserved", "type_table_preserved"]]'''
+shuffles[["in_out_degree_preserved", "out_strength_preserved", "type_table_preserved"]]"""
 
 M1_CHECK_MD = """## 5. M1: correção do `SparsePropagate`
 
@@ -403,7 +402,7 @@ M1_CHECK_MD = """## 5. M1: correção do `SparsePropagate`
 2. No **grafo completo**, saída e gradientes do operador customizado contra a referência por autograd (gather/scatter).
 3. Memória guardada por chamada: o operador customizado guarda só `x` (N×B) e `values` (E). A referência guarda um tensor E×B."""
 
-M1_CHECK = r'''checks = {}
+M1_CHECK = r"""checks = {}
 
 
 def small_structure(device, n=40, e=300, seed=0):
@@ -471,7 +470,7 @@ gc.collect()
 if DEVICE.type == "cuda":
     torch.cuda.empty_cache()
 RESULTS["m1_checks"] = checks
-print(json.dumps(checks, indent=2))'''
+print(json.dumps(checks, indent=2))"""
 
 M1_BENCH_MD = """## 6. M1: benchmark de BPTT pelo cérebro inteiro
 
@@ -483,7 +482,7 @@ A carga de trabalho é a da camada 1: dinâmica de taxa com vazamento, `tau` e `
 
 Configurações que estouram a memória aparecem como `OOM`, o que também é um resultado."""
 
-M1_BENCH = r'''if BENCH == "full":
+M1_BENCH = r"""if BENCH == "full":
     GRID = [
         ("compare", dict(op="custom", batch=8, frames=4, use_checkpoint=True)),
         ("compare", dict(op="reference", batch=8, frames=4, use_checkpoint=True)),
@@ -515,9 +514,9 @@ bench.to_csv(OUT_DIR / "m1_benchmark.csv", index=False)
 RESULTS["m1_benchmark"] = bench_rows
 cols = ["group", "op", "batch", "frames", "checkpoint", "status", "forward_s", "backward_s",
         "ms_per_micro_step", "peak_memory_gib"]
-bench[[c for c in cols if c in bench]]'''
+bench[[c for c in cols if c in bench]]"""
 
-M1_PLOTS = r'''ok = bench[bench["status"] == "OK"]
+M1_PLOTS = r"""ok = bench[bench["status"] == "OK"]
 fig, axes = plt.subplots(1, 4, figsize=(20, 4.5))
 colors = {"custom": "#4878d0", "reference": "#d65f5f"}
 
@@ -561,13 +560,13 @@ fig.suptitle(f"M1 on {GPU_NAME or 'CPU'}: {S.n:,} neurons, {S.e:,} edges, "
              f"{tensors['n_pairs']:,} type-pair parameters{memory_note}")
 fig.tight_layout()
 fig.savefig(OUT_DIR / "m1_benchmark.png", dpi=150)
-plt.show()'''
+plt.show()"""
 
 FINAL_MD = """## 7. Critérios e artefatos
 
 `m0_m1_results.json` é o registro da evidência. `claim_status` só marca `PASS` quando o critério foi medido e atendido."""
 
-FINAL = r'''def find_row(df, **kw):
+FINAL = r"""def find_row(df, **kw):
     sel = df
     for k, v in kw.items():
         sel = sel[sel[k] == v]
@@ -641,7 +640,7 @@ try:
     for name in ("m0_connectome.png", "m0_shuffles.png", "m1_benchmark.png"):
         display(Image(filename=str(OUT_DIR / name)))
 except ImportError:
-    pass'''
+    pass"""
 
 
 def source_digest() -> str:

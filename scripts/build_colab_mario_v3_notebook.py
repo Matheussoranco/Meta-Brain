@@ -135,39 +135,66 @@ print('Arquivos:', *sorted(p.name for p in RUN_DIR.iterdir()), sep='\\n  ')
 
 
 def build():
-    files = {f"meta_brain/{m}.py": (ROOT / "meta_brain" / f"{m}.py").read_text(encoding="utf-8")
-             for m in MODULES}
+    files = {f"meta_brain/{m}.py": (ROOT / "meta_brain" / f"{m}.py").read_text(encoding="utf-8") for m in MODULES}
     files["meta_brain/__init__.py"] = '"""Self-contained Meta-Brain Colab runtime."""\n'
     digest = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
-    source = ("# Exact package sources; regenerated, not downloaded from a mutable branch.\n"
-              f"SOURCE_DIGEST = {digest!r}\nSOURCE_FILES = {files!r}\n"
-              "for relative, content in SOURCE_FILES.items():\n"
-              "    path = RUNTIME_DIR / relative\n"
-              "    path.parent.mkdir(parents=True, exist_ok=True)\n"
-              "    path.write_text(content, encoding='utf-8')\n"
-              "sys.path.insert(0, str(RUNTIME_DIR))\n"
-              "# Re-running all cells uses the newly embedded code, even after edits.\n"
-              "for name in list(sys.modules):\n"
-              "    if name == 'meta_brain' or name.startswith('meta_brain.'):\n"
-              "        del sys.modules[name]\n"
-              "print('Código embutido:', SOURCE_DIGEST[:12])\n")
-    parts = [("markdown", INTRO), ("markdown", "## 1. Instalação"), ("code", INSTALL),
-             ("markdown", "## 2. Drive e parâmetros"), ("code", CONFIG),
-             ("markdown", "## 3. Código autocontido"), ("code", source),
-             ("markdown", "## 4. Dados, auditoria e teste de memória\n\nO pré-teste calcula gradientes no grafo completo. Se faltar memória, reduz o lote; a escala do conectoma é preservada. Em uma retomada, conserva a configuração original. O primeiro carregamento exige mais RAM que os seguintes."),
-             ("code", PREPARE), ("markdown", "## 5. Treinar ou continuar\n\nPara continuar na próxima sessão, mantenha o nome e execute todas as células. Aumente `TARGET_UPDATES` para estender o treino. A avaliação escolhe o melhor checkpoint em inícios de validação e testa em outros inícios. Os controles `zero` e `clock` usam pastas e treinamentos independentes; compare o mesmo número de updates, lote e sementes."),
-             ("code", TRAIN), ("markdown", "## 6. Resultados e vídeos"), ("code", DISPLAY),
-             ("markdown", "## Interpretação e retomada\n\n`latest.pt`: continuar o treino. `best.pt`: melhor checkpoint de validação. `preflight.json`: escala real, memória e gradiente visual. `results.json`: avaliações finais completas. Os vídeos mostram apenas o melhor episódio. Uma taxa de sucesso zero é uma execução válida sem vitória demonstrada.\n\nApós desconexão, selecione GPU novamente e execute tudo com os mesmos parâmetros. Não apague a pasta do Drive. Caso a GPU da nova sessão seja menor e a configuração salva não caiba, obtenha uma GPU com mais memória; não altere silenciosamente a configuração de um experimento em andamento.\n\nA V3 é uma nova hipótese de arquitetura. Compare vários seeds e controles antes de atribuir resultados à topologia biológica. Não equivale a uma reprodução biológica completa, nem a um treino independente de cada sinapse.")]
+    source = (
+        "# Exact package sources; regenerated, not downloaded from a mutable branch.\n"
+        f"SOURCE_DIGEST = {digest!r}\nSOURCE_FILES = {files!r}\n"
+        "for relative, content in SOURCE_FILES.items():\n"
+        "    path = RUNTIME_DIR / relative\n"
+        "    path.parent.mkdir(parents=True, exist_ok=True)\n"
+        "    path.write_text(content, encoding='utf-8')\n"
+        "sys.path.insert(0, str(RUNTIME_DIR))\n"
+        "# Re-running all cells uses the newly embedded code, even after edits.\n"
+        "for name in list(sys.modules):\n"
+        "    if name == 'meta_brain' or name.startswith('meta_brain.'):\n"
+        "        del sys.modules[name]\n"
+        "print('Código embutido:', SOURCE_DIGEST[:12])\n"
+    )
+    parts = [
+        ("markdown", INTRO),
+        ("markdown", "## 1. Instalação"),
+        ("code", INSTALL),
+        ("markdown", "## 2. Drive e parâmetros"),
+        ("code", CONFIG),
+        ("markdown", "## 3. Código autocontido"),
+        ("code", source),
+        (
+            "markdown",
+            "## 4. Dados, auditoria e teste de memória\n\nO pré-teste calcula gradientes no grafo completo. Se faltar memória, reduz o lote; a escala do conectoma é preservada. Em uma retomada, conserva a configuração original. O primeiro carregamento exige mais RAM que os seguintes.",
+        ),
+        ("code", PREPARE),
+        (
+            "markdown",
+            "## 5. Treinar ou continuar\n\nPara continuar na próxima sessão, mantenha o nome e execute todas as células. Aumente `TARGET_UPDATES` para estender o treino. A avaliação escolhe o melhor checkpoint em inícios de validação e testa em outros inícios. Os controles `zero` e `clock` usam pastas e treinamentos independentes; compare o mesmo número de updates, lote e sementes.",
+        ),
+        ("code", TRAIN),
+        ("markdown", "## 6. Resultados e vídeos"),
+        ("code", DISPLAY),
+        (
+            "markdown",
+            "## Interpretação e retomada\n\n`latest.pt`: continuar o treino. `best.pt`: melhor checkpoint de validação. `preflight.json`: escala real, memória e gradiente visual. `results.json`: avaliações finais completas. Os vídeos mostram apenas o melhor episódio. Uma taxa de sucesso zero é uma execução válida sem vitória demonstrada.\n\nApós desconexão, selecione GPU novamente e execute tudo com os mesmos parâmetros. Não apague a pasta do Drive. Caso a GPU da nova sessão seja menor e a configuração salva não caiba, obtenha uma GPU com mais memória; não altere silenciosamente a configuração de um experimento em andamento.\n\nA V3 é uma nova hipótese de arquitetura. Compare vários seeds e controles antes de atribuir resultados à topologia biológica. Não equivale a uma reprodução biológica completa, nem a um treino independente de cada sinapse.",
+        ),
+    ]
     cells = []
     for i, (kind, text) in enumerate(parts):
         cell = {"cell_type": kind, "id": f"v3-{i:02d}", "metadata": {}, "source": text.splitlines(keepends=True)}
         if kind == "code":
             cell.update(execution_count=None, outputs=[])
         cells.append(cell)
-    return {"nbformat": 4, "nbformat_minor": 5, "cells": cells,
-            "metadata": {"accelerator": "GPU", "colab": {"provenance": []},
-                         "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
-                         "language_info": {"name": "python"}, "meta_brain_source_sha256": digest}}
+    return {
+        "nbformat": 4,
+        "nbformat_minor": 5,
+        "cells": cells,
+        "metadata": {
+            "accelerator": "GPU",
+            "colab": {"provenance": []},
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python"},
+            "meta_brain_source_sha256": digest,
+        },
+    }
 
 
 def main():

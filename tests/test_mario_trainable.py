@@ -37,14 +37,27 @@ def single_thread():
 
 def tiny_model(**overrides):
     torch.manual_seed(123)
-    cfg = FullBrainConfig(n_envs=2, rollout=8, bptt=4, micro_steps=2, epochs=1, updates=1,
-                          max_hours=0, max_steps=12, noop_max=0, validation_episodes=1,
-                          final_episodes=1, eval_every=1, checkpoint_every=1, latent=8, hidden=16)
+    cfg = FullBrainConfig(
+        n_envs=2,
+        rollout=8,
+        bptt=4,
+        micro_steps=2,
+        epochs=1,
+        updates=1,
+        max_hours=0,
+        max_steps=12,
+        noop_max=0,
+        validation_episodes=1,
+        final_episodes=1,
+        eval_every=1,
+        checkpoint_every=1,
+        latent=8,
+        hidden=16,
+    )
     for key, value in overrides.items():
         setattr(cfg, key, value)
     structure, weights = small_graph(n=300)
-    model = TrainableBrain(structure, weights, np.arange(60), np.arange(240, 300),
-                           np.arange(300) % 8, 3, cfg)
+    model = TrainableBrain(structure, weights, np.arange(60), np.arange(240, 300), np.arange(300) % 8, 3, cfg)
     return model, cfg
 
 
@@ -52,8 +65,10 @@ def test_gradients_reach_vision_and_internal_dynamics():
     model, cfg = tiny_model()
     diag = preflight(model, cfg)
     assert diag["encoder_gradient_norm"] > 0
+
     def factory():
         return FakeMario(wall=10_000, die_at=60)
+
     collector = RecurrentCollector(model, factory, cfg)
     try:
         data = collector.collect()
@@ -71,26 +86,23 @@ def test_gradients_reach_vision_and_internal_dynamics():
 
 def test_burn_in_reproduces_collection_and_refreshes_after_updates():
     model, cfg = tiny_model(epochs=2)
+
     def factory():
         return FakeMario(wall=10_000, die_at=60)
+
     collector = RecurrentCollector(model, factory, cfg)
     try:
         data = collector.collect()
         refreshed = burn_in_states(model, data, cfg)
         assert len(refreshed) == cfg.rollout // cfg.bptt
         assert all(torch.isfinite(state).all() for state in refreshed)
-        # First boundary is the zero initial state, mirroring collection.
         assert torch.equal(refreshed[0], model.initial_state(cfg.n_envs))
-        # With unchanged parameters, the refresh reproduces the collected states.
         for stored, fresh in zip(data["states"], refreshed):
             assert torch.equal(stored, fresh)
-        # After parameter updates the collected states are stale; the refresh
-        # must produce different states under the current policy.
         opt = torch.optim.Adam(model.parameters(), lr=1e-2)
         ppo_update(model, opt, data, cfg)
         refreshed_after = burn_in_states(model, data, cfg)
-        assert any(not torch.equal(stored, fresh)
-                   for stored, fresh in zip(data["states"], refreshed_after))
+        assert any(not torch.equal(stored, fresh) for stored, fresh in zip(data["states"], refreshed_after))
     finally:
         collector.close()
 
@@ -98,8 +110,10 @@ def test_burn_in_reproduces_collection_and_refreshes_after_updates():
 @pytest.mark.parametrize("burn_in", [True, False])
 def test_ppo_update_runs_multiple_epochs(burn_in):
     model, cfg = tiny_model(epochs=3, burn_in=burn_in)
+
     def factory():
         return FakeMario(wall=10_000, die_at=60)
+
     collector = RecurrentCollector(model, factory, cfg)
     try:
         data = collector.collect()
@@ -111,12 +125,12 @@ def test_ppo_update_runs_multiple_epochs(burn_in):
 
 
 def test_time_limit_bootstraps_but_death_does_not():
-    rewards = torch.tensor([[1., 1.], [1., 1.]])
+    rewards = torch.tensor([[1.0, 1.0], [1.0, 1.0]])
     values = torch.zeros_like(rewards)
-    next_values = torch.tensor([[0., 10.], [0., 0.]])
+    next_values = torch.tensor([[0.0, 10.0], [0.0, 0.0]])
     dones = torch.tensor([[True, True], [False, False]])
-    adv, ret = generalized_advantages(rewards, values, next_values, dones, .9, .95)
-    assert ret[0].tolist() == [1., 10.]
+    adv, ret = generalized_advantages(rewards, values, next_values, dones, 0.9, 0.95)
+    assert ret[0].tolist() == [1.0, 10.0]
     assert torch.equal(adv, ret)
 
 
@@ -125,6 +139,7 @@ def test_gymnasium_truncation_is_not_death():
         def step(self, action):
             obs, reward, _, info = super().step(action)
             return obs, reward, False, True, info
+
     runner = MarioRunner(TimeLimitMario(), frame_skip=4, noop_max=0)
     runner.reset()
     _, _, done, info = runner.step(1)
@@ -134,7 +149,7 @@ def test_gymnasium_truncation_is_not_death():
 def test_checkpoint_guards_graph_and_configuration(tmp_path):
     model, cfg = tiny_model()
     opt = torch.optim.Adam(model.parameters(), lr=cfg.lr)
-    save_checkpoint(tmp_path / "latest.pt", model, opt, cfg, "graph-a", 4, [], (.5, 300.))
+    save_checkpoint(tmp_path / "latest.pt", model, opt, cfg, "graph-a", 4, [], (0.5, 300.0))
     with pytest.raises(ValueError, match="graph"):
         load_checkpoint(tmp_path / "latest.pt", model, opt, cfg, "graph-b")
     cfg.vision = "zero"
@@ -144,8 +159,10 @@ def test_checkpoint_guards_graph_and_configuration(tmp_path):
 
 def test_training_restarts_from_saved_update(tmp_path):
     model, cfg = tiny_model()
+
     def factory():
         return FakeMario(wall=10_000, die_at=60)
+
     result = run_full_brain(model, factory, cfg, tmp_path, "graph-a", log=lambda _: None)
     assert result["completed_updates"] == 1
     assert (tmp_path / "best.pt").exists()
@@ -178,12 +195,14 @@ def test_v3_notebook_is_generated_and_compiles():
 
 def test_v3_notebook_runs_all_cells_offline(tmp_path):
     from test_colab_notebook import write_small_release
+
     data = tmp_path / "data"
     data.mkdir()
     write_small_release(data)
     gen = notebook_generator()
     script = tmp_path / "run_notebook.py"
-    script.write_text('''import sys, json, torch
+    script.write_text(
+        """import sys, json, torch
 torch.set_num_threads(1)
 from pathlib import Path
 sys.path.insert(0, str(Path.cwd()))
@@ -204,11 +223,29 @@ for cell in nb['cells']:
 assert ns['RESULTS']['completed_updates'] == 1
 assert ns['GRAPH_INFO']['neurons'] == 560
 assert ns['RESULTS']['claim_status'] == 'RUN_COMPLETED_BUT_SUCCESS_NOT_DEMONSTRATED'
-''', encoding="utf-8")
-    env = dict(os.environ, MB_OFFLINE="1", MB_DEVICE="cpu", MB_DATA_DIR=str(data),
-               MB_OUT_DIR=str(tmp_path / "out"), MB_V3_RUNTIME=str(tmp_path / "runtime"),
-               MB_MIN_NEURONS="100", MB_MIN_EDGES="1000", MPLBACKEND="Agg", PYTHONIOENCODING="utf-8")
-    result = subprocess.run([sys.executable, str(script), str(gen.NOTEBOOK)], cwd=ROOT, env=env,
-                             capture_output=True, text=True, encoding="utf-8", timeout=120)
+""",
+        encoding="utf-8",
+    )
+    env = dict(
+        os.environ,
+        MB_OFFLINE="1",
+        MB_DEVICE="cpu",
+        MB_DATA_DIR=str(data),
+        MB_OUT_DIR=str(tmp_path / "out"),
+        MB_V3_RUNTIME=str(tmp_path / "runtime"),
+        MB_MIN_NEURONS="100",
+        MB_MIN_EDGES="1000",
+        MPLBACKEND="Agg",
+        PYTHONIOENCODING="utf-8",
+    )
+    result = subprocess.run(
+        [sys.executable, str(script), str(gen.NOTEBOOK)],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=120,
+    )
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-6000:]
     assert (tmp_path / "out" / "latest.pt").exists()

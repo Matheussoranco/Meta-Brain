@@ -1,4 +1,3 @@
-
 import importlib.util
 import json
 from pathlib import Path
@@ -29,20 +28,25 @@ def test_committed_notebook_is_up_to_date():
 def write_small_release(data_dir: Path, n=600, pairs=6000, seed=0):
     rng = np.random.default_rng(seed)
     body = rng.choice(10**9, n, replace=False).astype(np.int64)
-    superclass = rng.choice(["ol_sensory", "cb_intrinsic", "ol_intrinsic", "descending_neuron"], n,
-                            p=[0.2, 0.4, 0.3, 0.1])
-    pd.DataFrame({
-        "bodyId": body,
-        "status": np.where(np.arange(n) < n - 40, "Traced", "Orphan"),
-        "type": [f"T{t}" for t in rng.integers(0, 8, n)],
-        "superclass": superclass,
-        "class": "c",
-        "somaSide": rng.choice(["L", "R"], n),
-    }).to_feather(data_dir / "body-annotations-male-cns-v1.0-minconf-0.5.feather")
-    nts = rng.choice(["acetylcholine", "gaba", "glutamate", "histamine", "dopamine"], n,
-                     p=[0.6, 0.15, 0.15, 0.05, 0.05])
-    pd.DataFrame({"body": body, "consensus_nt": np.where(rng.random(n) < 0.5, nts, "unclear"),
-                  "predicted_nt": nts}).to_feather(data_dir / "body-neurotransmitters-male-cns-v1.0.feather")
+    superclass = rng.choice(
+        ["ol_sensory", "cb_intrinsic", "ol_intrinsic", "descending_neuron"], n, p=[0.2, 0.4, 0.3, 0.1]
+    )
+    pd.DataFrame(
+        {
+            "bodyId": body,
+            "status": np.where(np.arange(n) < n - 40, "Traced", "Orphan"),
+            "type": [f"T{t}" for t in rng.integers(0, 8, n)],
+            "superclass": superclass,
+            "class": "c",
+            "somaSide": rng.choice(["L", "R"], n),
+        }
+    ).to_feather(data_dir / "body-annotations-male-cns-v1.0-minconf-0.5.feather")
+    nts = rng.choice(
+        ["acetylcholine", "gaba", "glutamate", "histamine", "dopamine"], n, p=[0.6, 0.15, 0.15, 0.05, 0.05]
+    )
+    pd.DataFrame(
+        {"body": body, "consensus_nt": np.where(rng.random(n) < 0.5, nts, "unclear"), "predicted_nt": nts}
+    ).to_feather(data_dir / "body-neurotransmitters-male-cns-v1.0.feather")
 
     w_out, w_in = rng.pareto(1.5, n) + 1, rng.pareto(1.5, n) + 1
     pre = rng.choice(n, pairs, p=w_out / w_out.sum())
@@ -53,8 +57,7 @@ def write_small_release(data_dir: Path, n=600, pairs=6000, seed=0):
     post = np.concatenate([post, post[split]])
     weight = np.concatenate([weight, rng.integers(1, 4, split.sum())])
     table = pa.table({"body_pre": body[pre], "body_post": body[post], "weight": weight.astype(np.int32)})
-    feather.write_feather(table, data_dir / "connectome-weights-male-cns-v1.0-minconf-0.5.feather",
-                          chunksize=1000)
+    feather.write_feather(table, data_dir / "connectome-weights-male-cns-v1.0-minconf-0.5.feather", chunksize=1000)
 
 
 @pytest.mark.filterwarnings("ignore")
@@ -62,12 +65,21 @@ def test_notebook_runs_end_to_end_on_a_small_release(tmp_path, monkeypatch):
     data_dir, out_dir = tmp_path / "data", tmp_path / "out"
     data_dir.mkdir()
     write_small_release(data_dir)
-    for key, value in {"MB_DATA_DIR": data_dir, "MB_OUT_DIR": out_dir, "MB_OFFLINE": "1",
-                       "MB_MIN_NEURONS": "100", "MB_MIN_EDGES": "1000", "MB_DEVICE": "cpu",
-                       "MB_BENCH": "tiny", "MB_MICRO_STEPS": "2", "MPLBACKEND": "Agg"}.items():
+    for key, value in {
+        "MB_DATA_DIR": data_dir,
+        "MB_OUT_DIR": out_dir,
+        "MB_OFFLINE": "1",
+        "MB_MIN_NEURONS": "100",
+        "MB_MIN_EDGES": "1000",
+        "MB_DEVICE": "cpu",
+        "MB_BENCH": "tiny",
+        "MB_MICRO_STEPS": "2",
+        "MPLBACKEND": "Agg",
+    }.items():
         monkeypatch.setenv(key, str(value))
 
     import matplotlib
+
     matplotlib.use("Agg")
     gen = load_generator()
     namespace = {"__name__": "__main__"}
@@ -87,7 +99,6 @@ def test_notebook_runs_end_to_end_on_a_small_release(tmp_path, monkeypatch):
     saved = checks["saved_numel_per_call"]
     assert saved["custom"] <= saved["N*B"] + load["edges"] < saved["reference"]
     assert all(r["status"] == "OK" for r in results["m1_benchmark"])
-    for name in ("m0_connectome.png", "m0_shuffles.png", "m1_benchmark.png", "m0_shuffles.csv",
-                 "m1_benchmark.csv"):
+    for name in ("m0_connectome.png", "m0_shuffles.png", "m1_benchmark.png", "m0_shuffles.csv", "m1_benchmark.csv"):
         assert (out_dir / name).stat().st_size > 0
     assert (tmp_path / "out.zip").exists()

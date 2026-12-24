@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import argparse
@@ -76,8 +75,11 @@ def main() -> None:
     parser.add_argument("--gain", type=float, default=0.5, help="Recurrent gain of the reservoir (V2 used 1.6).")
     parser.add_argument("--input-gain", type=float, default=1.0)
     parser.add_argument("--eval-episodes", type=int, default=10)
-    parser.add_argument("--conditions", default="real,zero",
-                        help="Comma-separated vision conditions: real, zero (blind), clock (blind with a timer).")
+    parser.add_argument(
+        "--conditions",
+        default="real,zero",
+        help="Comma-separated vision conditions: real, zero (blind), clock (blind with a timer).",
+    )
     parser.add_argument("--seed", type=int, default=123)
     parser.add_argument("--min-neurons", type=int, default=100000)
     parser.add_argument("--min-edges", type=int, default=5000000)
@@ -90,25 +92,46 @@ def main() -> None:
     graph = load_full_connectome(Path(args.data_dir), args.min_neurons, args.min_edges)
     probe, actions = make_mario_env("1-1", "right_only")
     probe.close()
-    structure = SparseStructure.from_edges(graph["pre"], graph["post"], graph["n"], device=device,
-                                           index_dtype=torch.int32)
+    structure = SparseStructure.from_edges(
+        graph["pre"], graph["post"], graph["n"], device=device, index_dtype=torch.int32
+    )
     info = {k: graph[k] for k in ("files", "edge_accounting")}
     info.update(neurons=graph["n"], edges=graph["e"], sensory=len(graph["sensory"]), motor=len(graph["motor"]))
     runs = {}
     for condition in [c.strip() for c in args.conditions.split(",") if c.strip()]:
         print(f"===== vision = {condition} =====")
         runs[condition] = run_experiment(
-            structure, torch.as_tensor(graph["weights"]), graph["sensory"], graph["motor"],
+            structure,
+            torch.as_tensor(graph["weights"]),
+            graph["sensory"],
+            graph["motor"],
             env_factory=lambda: make_mario_env("1-1", "right_only")[0],
             out_dir=Path(args.out_dir) / condition,
-            settings=MarioSettings(n_envs=args.envs, micro_steps=args.micro_steps,
-                                   eval_episodes=args.eval_episodes, seed=args.seed, vision=condition,
-                                   gain=args.gain, input_gain=args.input_gain),
-            ppo=PPOConfig(updates=args.updates), graph_info=info, n_actions=len(actions),
+            settings=MarioSettings(
+                n_envs=args.envs,
+                micro_steps=args.micro_steps,
+                eval_episodes=args.eval_episodes,
+                seed=args.seed,
+                vision=condition,
+                gain=args.gain,
+                input_gain=args.input_gain,
+            ),
+            ppo=PPOConfig(updates=args.updates),
+            graph_info=info,
+            n_actions=len(actions),
         )
     comparison = compare_vision_conditions(runs, args.out_dir)
-    print(json.dumps({"out_dir": args.out_dir, "claim_status": {c: r["claim_status"] for c, r in runs.items()},
-                      "comparison": comparison}, indent=2, default=float))
+    print(
+        json.dumps(
+            {
+                "out_dir": args.out_dir,
+                "claim_status": {c: r["claim_status"] for c, r in runs.items()},
+                "comparison": comparison,
+            },
+            indent=2,
+            default=float,
+        )
+    )
 
 
 if __name__ == "__main__":

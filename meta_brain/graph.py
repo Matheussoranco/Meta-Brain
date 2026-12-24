@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import hashlib
@@ -27,8 +26,7 @@ NT_FILE_COLUMNS: dict[str, tuple[str, ...]] = {
     "body_id": ("body", "bodyId", "body_id"),
     "consensus": ("consensus_nt", "consensusNt"),
     "predicted": ("predicted_nt", "predictedNt"),
-    "confidence": ("predicted_nt_prob", "predicted_nt_confidence", "predictedNtProb",
-                   "predictedNtConfidence"),
+    "confidence": ("predicted_nt_prob", "predicted_nt_confidence", "predictedNtProb", "predictedNtConfidence"),
 }
 EDGE_COLUMNS: dict[str, tuple[str, ...]] = {
     "pre": ("body_pre", "bodyId_pre", "pre", "pre_root_id"),
@@ -97,7 +95,6 @@ class DataFiles:
 
 @dataclass
 class LoadReport:
-
     layout: str = ""
     files: dict[str, str] = field(default_factory=dict)
     columns_used: dict[str, str] = field(default_factory=dict)
@@ -124,8 +121,14 @@ class LoadReport:
     from_cache: bool = False
 
     def accounted_rows(self) -> int:
-        return (self.edges_retained + self.dropped_unknown_pre + self.dropped_unknown_post
-                + self.dropped_self_loops + self.duplicate_rows_merged + self.dropped_below_min_weight)
+        return (
+            self.edges_retained
+            + self.dropped_unknown_pre
+            + self.dropped_unknown_post
+            + self.dropped_self_loops
+            + self.duplicate_rows_merged
+            + self.dropped_below_min_weight
+        )
 
     def summary(self) -> str:
         status = f" status in {self.statuses}" if self.statuses else ""
@@ -149,7 +152,6 @@ class LoadReport:
 
 @dataclass
 class ConnectomeArrays:
-
     body_id: np.ndarray
     pre: np.ndarray
     post: np.ndarray
@@ -210,8 +212,9 @@ class ConnectomeArrays:
     def replace_edges(self, pre: np.ndarray, post: np.ndarray, count: np.ndarray) -> "ConnectomeArrays":  # noqa: UP037
         pre, post, count = sort_edges(pre, post, count)
         out = ConnectomeArrays(**{**self.__dict__, "pre": pre, "post": post, "count": count})
-        out.report = LoadReport(**{**asdict(self.report), "edges_retained": len(pre),
-                                   "synapses_retained": int(count.sum())})
+        out.report = LoadReport(
+            **{**asdict(self.report), "edges_retained": len(pre), "synapses_retained": int(count.sum())}
+        )
         return out
 
 
@@ -240,8 +243,9 @@ def _normalize_side(values: pd.Series | None, n: int) -> np.ndarray:
     return s.map({"l": 1, "r": 2, "c": 3, "m": 3}).fillna(0).to_numpy(dtype=np.int8)
 
 
-def cell_type_keys(meta: pd.DataFrame, type_col: str | None, superclass_col: str | None,
-                   class_col: str | None) -> tuple[np.ndarray, int]:
+def cell_type_keys(
+    meta: pd.DataFrame, type_col: str | None, superclass_col: str | None, class_col: str | None
+) -> tuple[np.ndarray, int]:
     n = len(meta)
 
     def col(name: str | None) -> pd.Series:
@@ -266,20 +270,23 @@ def remap_ids(sorted_ids: np.ndarray, order: np.ndarray, raw: np.ndarray) -> tup
 
 def sort_edges(pre: np.ndarray, post: np.ndarray, count: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     order = np.lexsort((pre, post))
-    return (pre[order].astype(np.int32, copy=False), post[order].astype(np.int32, copy=False),
-            count[order].astype(np.float32, copy=False))
+    return (
+        pre[order].astype(np.int32, copy=False),
+        post[order].astype(np.int32, copy=False),
+        count[order].astype(np.float32, copy=False),
+    )
 
 
-def merge_duplicates(pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: int
-                     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+def merge_duplicates(
+    pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
     key = post.astype(np.int64) * n + pre.astype(np.int64)
     uniq, inverse = np.unique(key, return_inverse=True)
     merged = len(key) - len(uniq)
     if merged == 0:
         return (*sort_edges(pre, post, count), 0)
     summed = np.bincount(inverse, weights=count.astype(np.float64), minlength=len(uniq))
-    return ((uniq % n).astype(np.int32), (uniq // n).astype(np.int32),
-            summed.astype(np.float32), int(merged))
+    return ((uniq % n).astype(np.int32), (uniq // n).astype(np.int32), summed.astype(np.float32), int(merged))
 
 
 def _merge_keys(keys: list[np.ndarray], weights: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
@@ -289,8 +296,9 @@ def _merge_keys(keys: list[np.ndarray], weights: list[np.ndarray]) -> tuple[np.n
     return uniq, np.bincount(inverse, weights=w, minlength=len(uniq))
 
 
-def type_pair_index(pre: np.ndarray, post: np.ndarray, cell_type: np.ndarray, n_types: int
-                    ) -> tuple[np.ndarray, np.ndarray]:
+def type_pair_index(
+    pre: np.ndarray, post: np.ndarray, cell_type: np.ndarray, n_types: int
+) -> tuple[np.ndarray, np.ndarray]:
     key = cell_type[pre].astype(np.int64) * n_types + cell_type[post].astype(np.int64)
     uniq, inverse = np.unique(key, return_inverse=True)
     pair_types = np.stack([uniq // n_types, uniq % n_types], axis=1).astype(np.int32)
@@ -338,14 +346,13 @@ def find_data_files(data_dir: str | Path) -> DataFiles:
     raise FileNotFoundError(
         f"No connectome in {data_dir}. Expected {FLAT_PATTERNS['annotations']} + "
         f"{FLAT_PATTERNS['edges']} (+ {FLAT_PATTERNS['neurotransmitters']}); "
-        "run scripts/download_data.py.")
+        "run scripts/download_data.py."
+    )
 
 
-def _join_neurotransmitters(nt_path: Path, body_id: np.ndarray, report: LoadReport
-                            ) -> tuple[np.ndarray, np.ndarray]:
+def _join_neurotransmitters(nt_path: Path, body_id: np.ndarray, report: LoadReport) -> tuple[np.ndarray, np.ndarray]:
     cols = _feather_columns(nt_path)
-    used = {k: _pick(cols, cands, k in ("body_id",), f"neurotransmitters {k}")
-            for k, cands in NT_FILE_COLUMNS.items()}
+    used = {k: _pick(cols, cands, k in ("body_id",), f"neurotransmitters {k}") for k, cands in NT_FILE_COLUMNS.items()}
     if used["consensus"] is None and used["predicted"] is None:
         raise ValueError(f"neurotransmitters: no consensus/predicted column in {cols}")
     report.columns_used.update({f"nt.{k}": v for k, v in used.items() if v})
@@ -361,18 +368,28 @@ def _join_neurotransmitters(nt_path: Path, body_id: np.ndarray, report: LoadRepo
     usable = (cons != "") & (cons != "unclear")
     names = cons.where(usable, pred)
     report.nt_source = "consensus_nt, else predicted_nt" if used["consensus"] else "predicted_nt"
-    conf = (pd.to_numeric(nt_df[used["confidence"]].reindex(body_id), errors="coerce")
-            .to_numpy(dtype=np.float32) if used["confidence"]
-            else np.full(len(body_id), np.nan, dtype=np.float32))
+    conf = (
+        pd.to_numeric(nt_df[used["confidence"]].reindex(body_id), errors="coerce").to_numpy(dtype=np.float32)
+        if used["confidence"]
+        else np.full(len(body_id), np.nan, dtype=np.float32)
+    )
     return _nt_codes(names), conf
 
 
-def build_connectome(files: DataFiles, min_weight: float = 1.0, drop_self_loops: bool = True,
-                     statuses: Sequence[str] | None = DEFAULT_STATUSES, verbose: bool = True,
-                     merge_every: int = DEFAULT_MERGE_EVERY) -> ConnectomeArrays:
+def build_connectome(
+    files: DataFiles,
+    min_weight: float = 1.0,
+    drop_self_loops: bool = True,
+    statuses: Sequence[str] | None = DEFAULT_STATUSES,
+    verbose: bool = True,
+    merge_every: int = DEFAULT_MERGE_EVERY,
+) -> ConnectomeArrays:
     t0 = time.perf_counter()
-    report = LoadReport(layout=files.layout, min_weight=float(min_weight),
-                        files={k: str(v) for k, v in asdict(files).items() if isinstance(v, Path)})
+    report = LoadReport(
+        layout=files.layout,
+        min_weight=float(min_weight),
+        files={k: str(v) for k, v in asdict(files).items() if isinstance(v, Path)},
+    )
 
     meta = pd.read_feather(files.annotations)
     cols = list(meta.columns)
@@ -395,17 +412,22 @@ def build_connectome(files: DataFiles, min_weight: float = 1.0, drop_self_loops:
     type_names, cell_type = np.unique(keys.astype(str), return_inverse=True)
     report.n_cell_types, report.n_untyped_neurons = len(type_names), n_untyped
 
-    sup = (meta[used["superclass"]].fillna("").astype(str).str.strip().str.lower()
-           if used["superclass"] else pd.Series([""] * n))
+    sup = (
+        meta[used["superclass"]].fillna("").astype(str).str.strip().str.lower()
+        if used["superclass"]
+        else pd.Series([""] * n)
+    )
     superclass_names, superclass = np.unique(sup.to_numpy(dtype=str), return_inverse=True)
 
     if files.neurotransmitters is not None:
         nt_code, nt_conf = _join_neurotransmitters(files.neurotransmitters, body_id, report)
     else:
-        nt_code = (_nt_codes(_nt_names(meta[used["nt"]].to_numpy())) if used["nt"]
-                   else np.zeros(n, dtype=np.int8))
-        nt_conf = (pd.to_numeric(meta[used["nt_confidence"]], errors="coerce").to_numpy(dtype=np.float32)
-                   if used["nt_confidence"] else np.full(n, np.nan, dtype=np.float32))
+        nt_code = _nt_codes(_nt_names(meta[used["nt"]].to_numpy())) if used["nt"] else np.zeros(n, dtype=np.int8)
+        nt_conf = (
+            pd.to_numeric(meta[used["nt_confidence"]], errors="coerce").to_numpy(dtype=np.float32)
+            if used["nt_confidence"]
+            else np.full(n, np.nan, dtype=np.float32)
+        )
         report.nt_source = f"annotations.{used['nt']}" if used["nt"] else "none"
     inv_nt = {v: k for k, v in NT_CODES.items()}
     report.nt_counts = {inv_nt[int(c)]: int(k) for c, k in zip(*np.unique(nt_code, return_counts=True))}
@@ -427,8 +449,7 @@ def build_connectome(files: DataFiles, min_weight: float = 1.0, drop_self_loops:
     for batch in _iter_edge_batches(files.edges, [c for c in ecol.values() if c]):
         raw_pre = np.asarray(batch[ecol["pre"]], dtype=np.int64)
         raw_post = np.asarray(batch[ecol["post"]], dtype=np.int64)
-        w = (np.asarray(batch[ecol["weight"]], dtype=np.float64) if ecol["weight"]
-             else np.ones(len(raw_pre), np.float64))
+        w = np.asarray(batch[ecol["weight"]], dtype=np.float64) if ecol["weight"] else np.ones(len(raw_pre), np.float64)
         report.edge_rows_read += len(w)
 
         pre_i, ok_pre = remap_ids(sorted_ids, order, raw_pre)
@@ -449,8 +470,7 @@ def build_connectome(files: DataFiles, min_weight: float = 1.0, drop_self_loops:
             uniq_keys, uniq_w = _merge_keys([uniq_keys, *pend_k], [uniq_w, *pend_w])
             pend_k, pend_w, pending = [], [], 0
             if verbose:
-                print(f"  rows read {report.edge_rows_read:,} -> unique pairs {len(uniq_keys):,}",
-                      flush=True)
+                print(f"  rows read {report.edge_rows_read:,} -> unique pairs {len(uniq_keys):,}", flush=True)
     uniq_keys, uniq_w = _merge_keys([uniq_keys, *pend_k], [uniq_w, *pend_w])
     del pend_k, pend_w
     report.duplicate_rows_merged = kept_rows - len(uniq_keys)
@@ -466,10 +486,18 @@ def build_connectome(files: DataFiles, min_weight: float = 1.0, drop_self_loops:
     report.synapses_retained = int(uniq_w.sum())
 
     graph = ConnectomeArrays(
-        body_id=body_id, pre=pre, post=post, count=count, nt_code=nt_code,
-        nt_confidence=nt_conf, cell_type=cell_type.astype(np.int32),
-        type_names=[str(t) for t in type_names], superclass=superclass.astype(np.int16),
-        superclass_names=[str(s) for s in superclass_names], side=side, report=report,
+        body_id=body_id,
+        pre=pre,
+        post=post,
+        count=count,
+        nt_code=nt_code,
+        nt_confidence=nt_conf,
+        cell_type=cell_type.astype(np.int32),
+        type_names=[str(t) for t in type_names],
+        superclass=superclass.astype(np.int16),
+        superclass_names=[str(s) for s in superclass_names],
+        side=side,
+        report=report,
     )
     report.n_type_pairs = len(graph.type_pair_index()[1])
     report.load_seconds = report.build_seconds = time.perf_counter() - t0
@@ -480,14 +508,16 @@ def build_connectome(files: DataFiles, min_weight: float = 1.0, drop_self_loops:
     return graph
 
 
-_ARRAY_FIELDS = ("body_id", "pre", "post", "count", "nt_code", "nt_confidence",
-                 "cell_type", "superclass", "side")
+_ARRAY_FIELDS = ("body_id", "pre", "post", "count", "nt_code", "nt_confidence", "cell_type", "superclass", "side")
 
 
-def _cache_key(files: DataFiles, min_weight: float, drop_self_loops: bool,
-               statuses: Sequence[str] | None) -> str:
-    parts = [str(LOADER_VERSION), str(min_weight), str(drop_self_loops),
-             ",".join(sorted(statuses)) if statuses else "*"]
+def _cache_key(files: DataFiles, min_weight: float, drop_self_loops: bool, statuses: Sequence[str] | None) -> str:
+    parts = [
+        str(LOADER_VERSION),
+        str(min_weight),
+        str(drop_self_loops),
+        ",".join(sorted(statuses)) if statuses else "*",
+    ]
     for p in files.all():
         st = p.stat()
         parts += [p.name, str(st.st_size), str(int(st.st_mtime))]
@@ -501,8 +531,7 @@ def save_cache(graph: ConnectomeArrays, path: Path) -> None:
     tmp = path.with_name(path.stem + ".tmp.npz")
     np.savez(tmp, **{k: getattr(graph, k) for k in _ARRAY_FIELDS})
     tmp.replace(path)
-    side = {"type_names": graph.type_names, "superclass_names": graph.superclass_names,
-            "report": asdict(graph.report)}
+    side = {"type_names": graph.type_names, "superclass_names": graph.superclass_names, "report": asdict(graph.report)}
     path.with_suffix(".json").write_text(json.dumps(side), encoding="utf-8")
 
 
@@ -514,14 +543,20 @@ def load_cache(path: Path) -> ConnectomeArrays:
     report = LoadReport(**side["report"])
     report.from_cache = True
     report.load_seconds = time.perf_counter() - t0
-    return ConnectomeArrays(**arrays, type_names=side["type_names"],
-                            superclass_names=side["superclass_names"], report=report)
+    return ConnectomeArrays(
+        **arrays, type_names=side["type_names"], superclass_names=side["superclass_names"], report=report
+    )
 
 
-def load_connectome(data_dir: str | Path = "data/connectome", cache_dir: str | Path | None = None,
-                    min_weight: float = 1.0, drop_self_loops: bool = True,
-                    statuses: Sequence[str] | None = DEFAULT_STATUSES, use_cache: bool = True,
-                    verbose: bool = True) -> ConnectomeArrays:
+def load_connectome(
+    data_dir: str | Path = "data/connectome",
+    cache_dir: str | Path | None = None,
+    min_weight: float = 1.0,
+    drop_self_loops: bool = True,
+    statuses: Sequence[str] | None = DEFAULT_STATUSES,
+    use_cache: bool = True,
+    verbose: bool = True,
+) -> ConnectomeArrays:
     data_dir = Path(data_dir)
     files = find_data_files(data_dir)
     cache_dir = Path(cache_dir) if cache_dir is not None else data_dir / "cache"

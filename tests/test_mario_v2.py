@@ -1,4 +1,3 @@
-
 import copy
 import importlib.util
 import json
@@ -27,8 +26,7 @@ def code_sources(nb):
 
 def test_embedded_loader_is_in_sync():
     nb = notebook()
-    assert not load_generator().sync_embedded(copy.deepcopy(nb)), \
-        "Run: python scripts/build_colab_m0_m1_notebook.py"
+    assert not load_generator().sync_embedded(copy.deepcopy(nb)), "Run: python scripts/build_colab_m0_m1_notebook.py"
     assert any(src.startswith("# --- embedded from meta_brain/graph.py ---") for src in code_sources(nb))
 
 
@@ -42,8 +40,13 @@ def release(tmp_path, monkeypatch):
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     write_small_release(data_dir)
-    for key, value in {"MB_DATA_DIR": data_dir, "MB_OUT_DIR": tmp_path / "out", "MB_OFFLINE": "1",
-                       "MB_MIN_NEURONS": "100", "MB_MIN_EDGES": "1000"}.items():
+    for key, value in {
+        "MB_DATA_DIR": data_dir,
+        "MB_OUT_DIR": tmp_path / "out",
+        "MB_OFFLINE": "1",
+        "MB_MIN_NEURONS": "100",
+        "MB_MIN_EDGES": "1000",
+    }.items():
         monkeypatch.setenv(key, str(value))
     return data_dir
 
@@ -67,10 +70,19 @@ def test_whole_notebook_runs_with_a_fake_emulator(release, monkeypatch, tmp_path
     matplotlib.use("Agg")
     from test_mario_probe import FakeSMB
 
-    for key, value in {"MB_DEVICE": "cpu", "MB_MARIO_ENVS": "2", "MB_MARIO_UPDATES": "2",
-                       "MB_MARIO_EVAL": "2", "MB_MARIO_MICRO_STEPS": "1", "MB_PROBE_EPISODES": "4",
-                       "MB_SWEEP_EPISODES": "3", "MB_RUN_SWEEP": "1", "MB_SWEEP_GAINS": "0.5,1.6", "MB_SWEEP_INPUT_GAINS": "1",
-                       "MB_MARIO_CONDITIONS": "real,zero,clock"}.items():
+    for key, value in {
+        "MB_DEVICE": "cpu",
+        "MB_MARIO_ENVS": "2",
+        "MB_MARIO_UPDATES": "2",
+        "MB_MARIO_EVAL": "2",
+        "MB_MARIO_MICRO_STEPS": "1",
+        "MB_PROBE_EPISODES": "4",
+        "MB_SWEEP_EPISODES": "3",
+        "MB_RUN_SWEEP": "1",
+        "MB_SWEEP_GAINS": "0.5,1.6",
+        "MB_SWEEP_INPUT_GAINS": "1",
+        "MB_MARIO_CONDITIONS": "real,zero,clock",
+    }.items():
         monkeypatch.setenv(key, value)
     namespace = {"__name__": "__main__"}
     for i, src in enumerate(code_sources(notebook())):

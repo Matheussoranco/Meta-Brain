@@ -8,8 +8,7 @@ from meta_brain.sparse_ops import SparseStructure, _edge_grad, propagate, refere
 
 def make_structure(n=60, e=500, seed=0, **kw):
     rng = np.random.default_rng(seed)
-    pre, post, count, _ = merge_duplicates(rng.integers(0, n, e), rng.integers(0, n, e),
-                                           np.ones(e, np.float32), n)
+    pre, post, count, _ = merge_duplicates(rng.integers(0, n, e), rng.integers(0, n, e), np.ones(e, np.float32), n)
     return SparseStructure.from_edges(pre, post, n, **kw)
 
 
@@ -137,5 +136,6 @@ def test_cuda_matches_cpu():
     x = torch.randn(s.n, 3)
     v = torch.randn(s.e)
     sc = s.to("cuda")
-    torch.testing.assert_close(sparse_propagate(x.cuda(), v.cuda(), sc).cpu(),
-                               sparse_propagate(x, v, s), rtol=1e-4, atol=1e-5)
+    torch.testing.assert_close(
+        sparse_propagate(x.cuda(), v.cuda(), sc).cpu(), sparse_propagate(x, v, s), rtol=1e-4, atol=1e-5
+    )

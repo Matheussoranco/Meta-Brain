@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import math
@@ -42,16 +41,27 @@ def _step(env, action: int):
     out = env.step(int(action))
     if len(out) == 5:
         obs, reward, terminated, truncated, info = out
-        return obs, float(reward), bool(terminated or truncated), dict(
-            info, terminated=bool(terminated), env_truncated=bool(truncated))
+        return (
+            obs,
+            float(reward),
+            bool(terminated or truncated),
+            dict(info, terminated=bool(terminated), env_truncated=bool(truncated)),
+        )
     obs, reward, done, info = out
     return obs, float(reward), bool(done), dict(info, terminated=bool(done), env_truncated=False)
 
 
 class MarioRunner:
-
-    def __init__(self, env, frame_skip: int = 4, noop_max: int = 30, stuck_steps: int = 60,
-                 max_steps: int = 1500, seed: int = 0, record_stride: int = 1):
+    def __init__(
+        self,
+        env,
+        frame_skip: int = 4,
+        noop_max: int = 30,
+        stuck_steps: int = 60,
+        max_steps: int = 1500,
+        seed: int = 0,
+        record_stride: int = 1,
+    ):
         self.env = env
         self.frame_skip = frame_skip
         self.noop_max = noop_max
@@ -109,31 +119,40 @@ class MarioRunner:
             self.since_progress += 1
         flag = bool(info.get("flag_get", False))
         truncated = bool(info.get("env_truncated", False)) or (
-            not done and (self.since_progress >= self.stuck_steps or self.steps >= self.max_steps))
+            not done and (self.since_progress >= self.stuck_steps or self.steps >= self.max_steps)
+        )
         terminated = bool(info.get("terminated", done))
-        info = dict(info, flag_get=flag, died=bool(terminated and not flag),
-                    terminated=terminated, truncated=truncated)
+        info = dict(info, flag_get=flag, died=bool(terminated and not flag), terminated=terminated, truncated=truncated)
         self.info = info
         return obs, total, done or truncated, info
 
     def episode_summary(self) -> dict:
         i = self.info
-        return {"reward": round(self.episode_reward, 2), "steps": self.steps,
-                "x_pos": float(i.get("x_pos", self.best_x)), "max_x": self.best_x,
-                "flag_get": bool(i.get("flag_get", False)), "died": bool(i.get("died", False)),
-                "truncated": bool(i.get("truncated", False))}
+        return {
+            "reward": round(self.episode_reward, 2),
+            "steps": self.steps,
+            "x_pos": float(i.get("x_pos", self.best_x)),
+            "max_x": self.best_x,
+            "flag_get": bool(i.get("flag_get", False)),
+            "died": bool(i.get("died", False)),
+            "truncated": bool(i.get("truncated", False)),
+        }
 
 
-def encode_frame(frame, previous: np.ndarray | None = None, size: tuple[int, int] = (32, 32),
-                 crop_top: int = 32) -> tuple[np.ndarray, np.ndarray]:
+def encode_frame(
+    frame, previous: np.ndarray | None = None, size: tuple[int, int] = (32, 32), crop_top: int = 32
+) -> tuple[np.ndarray, np.ndarray]:
     from PIL import Image
 
     a = np.asarray(frame)
     if a.ndim == 3:
         a = a[..., :3].mean(axis=-1)
     a = a[crop_top:]
-    small = np.asarray(Image.fromarray(a.astype(np.uint8)).resize((size[1], size[0]), Image.BILINEAR),
-                       dtype=np.float32) / 127.5 - 1.0
+    small = (
+        np.asarray(Image.fromarray(a.astype(np.uint8)).resize((size[1], size[0]), Image.BILINEAR), dtype=np.float32)
+        / 127.5
+        - 1.0
+    )
     delta = small if previous is None else small - previous
     return np.concatenate([small.ravel(), delta.ravel()]).astype(np.float32), small
 
@@ -146,7 +165,6 @@ VISION_MODES = ("real", "zero", "clock")
 
 
 class VisualInput:
-
     def __init__(self, mode: str = "real", size: tuple[int, int] = (32, 32), seed: int = 0):
         if mode not in VISION_MODES:
             raise ValueError(f"vision must be one of {VISION_MODES}, got {mode!r}")
@@ -167,10 +185,19 @@ class VisualInput:
 
 
 class ConnectomeReservoir:
-
-    def __init__(self, structure: SparseStructure, weights: torch.Tensor, sensory: Sequence[int],
-                 motor: Sequence[int], input_dim: int, micro_steps: int = 2, decay: float = 0.9,
-                 gain: float = 0.5, input_gain: float = 1.0, seed: int = 0):
+    def __init__(
+        self,
+        structure: SparseStructure,
+        weights: torch.Tensor,
+        sensory: Sequence[int],
+        motor: Sequence[int],
+        input_dim: int,
+        micro_steps: int = 2,
+        decay: float = 0.9,
+        gain: float = 0.5,
+        input_gain: float = 1.0,
+        seed: int = 0,
+    ):
         device = structure.device
         self.n = structure.n
         self.device = device
@@ -199,7 +226,6 @@ class ConnectomeReservoir:
 
 
 class ReadoutPolicy(nn.Module):
-
     def __init__(self, n_features: int, n_actions: int, seed: int = 0):
         super().__init__()
         gen = torch.Generator().manual_seed(seed)
@@ -218,9 +244,12 @@ class ReadoutPolicy(nn.Module):
         floor = 1e-2 * float(std.mean()) + 1e-6
         self.mean.copy_(features.mean(dim=0))
         self.std.copy_(std.clamp_min(floor))
-        return {"motor_features": int(features.shape[1]),
-                "responsive_fraction": round(float((std > floor).float().mean()), 4),
-                "mean_feature_std": float(std.mean()), "mean_abs_activity": float(features.abs().mean())}
+        return {
+            "motor_features": int(features.shape[1]),
+            "responsive_fraction": round(float((std > floor).float().mean()), 4),
+            "mean_feature_std": float(std.mean()),
+            "mean_abs_activity": float(features.abs().mean()),
+        }
 
     def forward(self, features: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         z = ((features - self.mean) / self.std).clamp(-10.0, 10.0)
@@ -246,9 +275,13 @@ class PPOConfig:
 
 
 class BatchedRollout:
-
-    def __init__(self, runners: Sequence[MarioRunner], reservoir: ConnectomeReservoir,
-                 size: tuple[int, int] = (32, 32), vision: VisualInput | None = None):
+    def __init__(
+        self,
+        runners: Sequence[MarioRunner],
+        reservoir: ConnectomeReservoir,
+        size: tuple[int, int] = (32, 32),
+        vision: VisualInput | None = None,
+    ):
         self.runners, self.reservoir, self.size = list(runners), reservoir, size
         self.vision = vision or VisualInput("real", size)
         self.prev: list[np.ndarray | None] = [None] * len(self.runners)
@@ -284,8 +317,9 @@ class BatchedRollout:
 
 
 @torch.no_grad()
-def warmup_normalization(rollout: BatchedRollout, policy: ReadoutPolicy, steps: int, n_actions: int,
-                         seed: int = 0) -> dict[str, float]:
+def warmup_normalization(
+    rollout: BatchedRollout, policy: ReadoutPolicy, steps: int, n_actions: int, seed: int = 0
+) -> dict[str, float]:
     rng = np.random.default_rng(seed)
     feats = [rollout.features]
     for _ in range(steps):
@@ -295,8 +329,13 @@ def warmup_normalization(rollout: BatchedRollout, policy: ReadoutPolicy, steps: 
     return policy.fit_normalization(torch.cat(feats).float())
 
 
-def train_ppo(rollout: BatchedRollout, policy: ReadoutPolicy, cfg: PPOConfig,
-              log: Callable[[str], None] | None = print, log_every: int = 10) -> list[dict]:
+def train_ppo(
+    rollout: BatchedRollout,
+    policy: ReadoutPolicy,
+    cfg: PPOConfig,
+    log: Callable[[str], None] | None = print,
+    log_every: int = 10,
+) -> list[dict]:
     device = rollout.reservoir.device
     params = list(policy.pi.parameters()) + list(policy.v.parameters())
     opt = torch.optim.Adam(params, lr=cfg.lr)
@@ -349,7 +388,7 @@ def train_ppo(rollout: BatchedRollout, policy: ReadoutPolicy, cfg: PPOConfig,
                 break
             perm = torch.randperm(n, device=device)
             for s in range(0, n, mb):
-                idx = perm[s:s + mb]
+                idx = perm[s : s + mb]
                 logits, value = policy(F_[idx])
                 dist = torch.distributions.Categorical(logits=logits)
                 log_ratio = dist.log_prob(A_[idx]) - LP_[idx]
@@ -374,18 +413,23 @@ def train_ppo(rollout: BatchedRollout, policy: ReadoutPolicy, cfg: PPOConfig,
                 stats["kl"] += approx_kl
                 count += 1
         finished = rollout.episodes[first_episode:]
-        row = {"update": update, "agent_steps": (update + 1) * cfg.rollout * n_envs,
-               "episodes": len(finished),
-               "mean_reward": float(np.mean([e["reward"] for e in finished])) if finished else float("nan"),
-               "mean_max_x": float(np.mean([e["max_x"] for e in finished])) if finished else float("nan"),
-               "best_max_x": float(max([e["max_x"] for e in finished], default=float("nan"))),
-               "flags": int(sum(e["flag_get"] for e in finished)),
-               **{k: v / max(count, 1) for k, v in stats.items()}}
+        row = {
+            "update": update,
+            "agent_steps": (update + 1) * cfg.rollout * n_envs,
+            "episodes": len(finished),
+            "mean_reward": float(np.mean([e["reward"] for e in finished])) if finished else float("nan"),
+            "mean_max_x": float(np.mean([e["max_x"] for e in finished])) if finished else float("nan"),
+            "best_max_x": float(max([e["max_x"] for e in finished], default=float("nan"))),
+            "flags": int(sum(e["flag_get"] for e in finished)),
+            **{k: v / max(count, 1) for k, v in stats.items()},
+        }
         history.append(row)
         if log and (update == 0 or (update + 1) % log_every == 0):
-            log(f"update {update + 1:4d}/{cfg.updates} steps={row['agent_steps']:,} "
+            log(
+                f"update {update + 1:4d}/{cfg.updates} steps={row['agent_steps']:,} "
                 f"episodes={row['episodes']:3d} mean_x={row['mean_max_x']:.0f} best_x={row['best_max_x']:.0f} "
-                f"flags={row['flags']} entropy={row['entropy']:.2f}")
+                f"flags={row['flags']} entropy={row['entropy']:.2f}"
+            )
     return history
 
 
@@ -394,10 +438,17 @@ def episode_key(row: dict) -> tuple:
 
 
 @torch.no_grad()
-def evaluate(runner: MarioRunner, reservoir: ConnectomeReservoir, policy: ReadoutPolicy,
-             episodes: int, greedy: bool = True, record: bool = True,
-             size: tuple[int, int] = (32, 32), seed: int = 0,
-             vision: VisualInput | None = None) -> tuple[list[dict], list[np.ndarray]]:
+def evaluate(
+    runner: MarioRunner,
+    reservoir: ConnectomeReservoir,
+    policy: ReadoutPolicy,
+    episodes: int,
+    greedy: bool = True,
+    record: bool = True,
+    size: tuple[int, int] = (32, 32),
+    seed: int = 0,
+    vision: VisualInput | None = None,
+) -> tuple[list[dict], list[np.ndarray]]:
     vision = vision or VisualInput("real", size)
     gen = torch.Generator(device="cpu").manual_seed(seed)
     rows, best_frames, best = [], [], None
@@ -421,13 +472,15 @@ def evaluate(runner: MarioRunner, reservoir: ConnectomeReservoir, policy: Readou
 
 
 def summarize(rows: list[dict]) -> dict:
-    return {"episodes": rows,
-            "reward_mean": float(np.mean([r["reward"] for r in rows])),
-            "max_x_mean": float(np.mean([r["max_x"] for r in rows])),
-            "max_x_best": float(max(r["max_x"] for r in rows)),
-            "success_rate": float(np.mean([r["flag_get"] and not r["died"] for r in rows])),
-            "death_rate": float(np.mean([r["died"] for r in rows])),
-            "all_success_no_death": bool(all(r["flag_get"] and not r["died"] for r in rows))}
+    return {
+        "episodes": rows,
+        "reward_mean": float(np.mean([r["reward"] for r in rows])),
+        "max_x_mean": float(np.mean([r["max_x"] for r in rows])),
+        "max_x_best": float(max(r["max_x"] for r in rows)),
+        "success_rate": float(np.mean([r["flag_get"] and not r["died"] for r in rows])),
+        "death_rate": float(np.mean([r["died"] for r in rows])),
+        "all_success_no_death": bool(all(r["flag_get"] and not r["died"] for r in rows)),
+    }
 
 
 def save_video(frames: Sequence[np.ndarray], path: str | Path, fps: int = 60, scale: int = 2) -> str:
@@ -438,10 +491,33 @@ def save_video(frames: Sequence[np.ndarray], path: str | Path, fps: int = 60, sc
     h, w = first.shape[:2]
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg:
-        cmd = [ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-               "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
-               "-vf", f"scale={w * scale}:{h * scale}:flags=neighbor",
-               "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart", str(path)]
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-s",
+            f"{w}x{h}",
+            "-r",
+            str(fps),
+            "-i",
+            "-",
+            "-vf",
+            f"scale={w * scale}:{h * scale}:flags=neighbor",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-crf",
+            "18",
+            "-movflags",
+            "+faststart",
+            str(path),
+        ]
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             for frame in frames:
@@ -520,11 +596,20 @@ def _plot_history(history: list[dict], path: Path) -> None:
     plt.close(fig)
 
 
-def run_experiment(structure: SparseStructure, weights: torch.Tensor, sensory: Sequence[int],
-                   motor: Sequence[int], env_factory: Callable[[], object], out_dir: str | Path,
-                   settings: MarioSettings | None = None, ppo: PPOConfig | None = None,
-                   graph_info: dict | None = None, n_actions: int = 5,
-                   log: Callable[[str], None] | None = print, prefix: str = "full_brain_mario_v2") -> dict:
+def run_experiment(
+    structure: SparseStructure,
+    weights: torch.Tensor,
+    sensory: Sequence[int],
+    motor: Sequence[int],
+    env_factory: Callable[[], object],
+    out_dir: str | Path,
+    settings: MarioSettings | None = None,
+    ppo: PPOConfig | None = None,
+    graph_info: dict | None = None,
+    n_actions: int = 5,
+    log: Callable[[str], None] | None = print,
+    prefix: str = "full_brain_mario_v2",
+) -> dict:
     import json
     import time
 
@@ -536,13 +621,27 @@ def run_experiment(structure: SparseStructure, weights: torch.Tensor, sensory: S
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(settings.seed)
     started = time.time()
-    reservoir = ConnectomeReservoir(structure, weights, sensory, motor, code_dim(settings.size),
-                                    micro_steps=settings.micro_steps, gain=settings.gain,
-                                    input_gain=settings.input_gain, seed=settings.seed)
+    reservoir = ConnectomeReservoir(
+        structure,
+        weights,
+        sensory,
+        motor,
+        code_dim(settings.size),
+        micro_steps=settings.micro_steps,
+        gain=settings.gain,
+        input_gain=settings.input_gain,
+        seed=settings.seed,
+    )
 
     def runner(i: int) -> MarioRunner:
-        return MarioRunner(env_factory(), settings.frame_skip, settings.noop_max, settings.stuck_steps,
-                           settings.max_steps, seed=settings.seed + i)
+        return MarioRunner(
+            env_factory(),
+            settings.frame_skip,
+            settings.noop_max,
+            settings.stuck_steps,
+            settings.max_steps,
+            seed=settings.seed + i,
+        )
 
     vision = VisualInput(settings.vision, settings.size, settings.seed)
     rollout = BatchedRollout([runner(i) for i in range(settings.n_envs)], reservoir, settings.size, vision)
@@ -552,8 +651,9 @@ def run_experiment(structure: SparseStructure, weights: torch.Tensor, sensory: S
         log(f"motor readout: {diagnostics}")
 
     eval_runner = runner(10_000)
-    pre_rows, pre_frames = evaluate(eval_runner, reservoir, policy, settings.eval_episodes,
-                                    size=settings.size, seed=settings.seed, vision=vision)
+    pre_rows, pre_frames = evaluate(
+        eval_runner, reservoir, policy, settings.eval_episodes, size=settings.size, seed=settings.seed, vision=vision
+    )
     pre = summarize(pre_rows)
     if log:
         log(f"pre-training: mean max x={pre['max_x_mean']:.0f} best={pre['max_x_best']:.0f}")
@@ -562,18 +662,34 @@ def run_experiment(structure: SparseStructure, weights: torch.Tensor, sensory: S
     history = train_ppo(rollout, policy, ppo, log=log)
     train_minutes = (time.time() - t_train) / 60
 
-    post_rows, post_frames = evaluate(eval_runner, reservoir, policy, settings.eval_episodes,
-                                      size=settings.size, seed=settings.seed + 1, vision=vision)
+    post_rows, post_frames = evaluate(
+        eval_runner,
+        reservoir,
+        policy,
+        settings.eval_episodes,
+        size=settings.size,
+        seed=settings.seed + 1,
+        vision=vision,
+    )
     post = summarize(post_rows)
-    sampled_rows, sampled_frames = evaluate(eval_runner, reservoir, policy, settings.eval_episodes,
-                                            greedy=False, size=settings.size, seed=settings.seed + 2,
-                                            vision=vision)
+    sampled_rows, sampled_frames = evaluate(
+        eval_runner,
+        reservoir,
+        policy,
+        settings.eval_episodes,
+        greedy=False,
+        size=settings.size,
+        seed=settings.seed + 2,
+        vision=vision,
+    )
     post_sampled = summarize(sampled_rows)
     if log:
-        log(f"post-training [{settings.vision}]: greedy mean max x={post['max_x_mean']:.0f} "
+        log(
+            f"post-training [{settings.vision}]: greedy mean max x={post['max_x_mean']:.0f} "
             f"best={post['max_x_best']:.0f} | sampled mean max x={post_sampled['max_x_mean']:.0f} "
             f"best={post_sampled['max_x_best']:.0f} | flags={sum(r['flag_get'] for r in post_rows)}"
-            f"/{len(post_rows)}")
+            f"/{len(post_rows)}"
+        )
 
     codec = save_video(pre_frames, out / f"{prefix}_pre.mp4", settings.video_fps)
     save_video(post_frames, out / f"{prefix}_post.mp4", settings.video_fps)
@@ -581,41 +697,57 @@ def run_experiment(structure: SparseStructure, weights: torch.Tensor, sensory: S
     _plot_history(history, out / f"{prefix}_curves.png")
     pd.DataFrame(history).to_csv(out / f"{prefix}_training.csv", index=False)
     pd.DataFrame(rollout.episodes).to_csv(out / f"{prefix}_episodes.csv", index=False)
-    torch.save({"policy": {k: v.detach().cpu() for k, v in policy.state_dict().items()},
-                "settings": asdict(settings), "ppo": asdict(ppo)}, out / f"{prefix}_readout.pt")
+    torch.save(
+        {
+            "policy": {k: v.detach().cpu() for k, v in policy.state_dict().items()},
+            "settings": asdict(settings),
+            "ppo": asdict(ppo),
+        },
+        out / f"{prefix}_readout.pt",
+    )
     steps = history[-1]["agent_steps"] if history else 0
     results = {
         "experiment": "Meta-Brain full-connectome Mario V2 (PPO readout)",
         "graph": graph_info or {},
         "trainable": "linear readout of motor neurons (policy + value); connectome and visual projection frozen",
         "vision": settings.vision,
-        "observation": {"real": f"{settings.size[0]}x{settings.size[1]} grayscale playfield + frame difference",
-                        "zero": "none (blind control: zero sensory drive)",
-                        "clock": "blind control: fixed random code per step since reset"}[settings.vision],
+        "observation": {
+            "real": f"{settings.size[0]}x{settings.size[1]} grayscale playfield + frame difference",
+            "zero": "none (blind control: zero sensory drive)",
+            "clock": "blind control: fixed random code per step since reset",
+        }[settings.vision],
         "settings": asdict(settings),
         "ppo": asdict(ppo),
         "motor_readout_diagnostics": diagnostics,
-        "training": {"agent_steps": steps, "nes_frames": steps * settings.frame_skip,
-                     "episodes": len(rollout.episodes), "minutes": round(train_minutes, 2),
-                     "agent_steps_per_second": round(steps / max(train_minutes * 60, 1e-9), 1)},
+        "training": {
+            "agent_steps": steps,
+            "nes_frames": steps * settings.frame_skip,
+            "episodes": len(rollout.episodes),
+            "minutes": round(train_minutes, 2),
+            "agent_steps_per_second": round(steps / max(train_minutes * 60, 1e-9), 1),
+        },
         "pre_eval": pre,
         "post_eval": post,
         "post_eval_sampled": post_sampled,
         "history": history,
         "video_codec": codec,
-        "videos": {"pre": f"{prefix}_pre.mp4 (best greedy episode before training)",
-                   "post": f"{prefix}_post.mp4 (best greedy episode after training)",
-                   "post_sampled": f"{prefix}_post_sampled.mp4 (best sampled-action episode after training)"},
+        "videos": {
+            "pre": f"{prefix}_pre.mp4 (best greedy episode before training)",
+            "post": f"{prefix}_post.mp4 (best greedy episode after training)",
+            "post_sampled": f"{prefix}_post_sampled.mp4 (best sampled-action episode after training)",
+        },
         "runtime_minutes": round((time.time() - started) / 60, 2),
-        "claim_status": ("DEMONSTRATED_SUCCESS" if post["all_success_no_death"]
-                         else "RUN_COMPLETED_BUT_SUCCESS_NOT_DEMONSTRATED"),
+        "claim_status": (
+            "DEMONSTRATED_SUCCESS" if post["all_success_no_death"] else "RUN_COMPLETED_BUT_SUCCESS_NOT_DEMONSTRATED"
+        ),
     }
     (out / f"{prefix}_results.json").write_text(json.dumps(results, indent=2, default=float), encoding="utf-8")
     return results
 
 
-def compare_vision_conditions(results: dict[str, dict], out_dir: str | Path,
-                              name: str = "mario_vision_controls") -> dict:
+def compare_vision_conditions(
+    results: dict[str, dict], out_dir: str | Path, name: str = "mario_vision_controls"
+) -> dict:
     import json
 
     import matplotlib.pyplot as plt
@@ -625,19 +757,21 @@ def compare_vision_conditions(results: dict[str, dict], out_dir: str | Path,
     rows = []
     for cond, r in results.items():
         hist = r.get("history", [])
-        tail = [h["mean_max_x"] for h in hist[-max(1, len(hist) // 10):] if np.isfinite(h["mean_max_x"])]
-        rows.append({
-            "condition": cond,
-            "pre_greedy_mean_x": r["pre_eval"]["max_x_mean"],
-            "post_greedy_mean_x": r["post_eval"]["max_x_mean"],
-            "post_greedy_best_x": r["post_eval"]["max_x_best"],
-            "post_sampled_mean_x": r["post_eval_sampled"]["max_x_mean"],
-            "post_sampled_best_x": r["post_eval_sampled"]["max_x_best"],
-            "post_death_rate": r["post_eval"]["death_rate"],
-            "train_final_mean_x": float(np.mean(tail)) if tail else float("nan"),
-            "flags": int(sum(e["flag_get"] for e in r["post_eval"]["episodes"])),
-            "responsive_motor_fraction": r["motor_readout_diagnostics"]["responsive_fraction"],
-        })
+        tail = [h["mean_max_x"] for h in hist[-max(1, len(hist) // 10) :] if np.isfinite(h["mean_max_x"])]
+        rows.append(
+            {
+                "condition": cond,
+                "pre_greedy_mean_x": r["pre_eval"]["max_x_mean"],
+                "post_greedy_mean_x": r["post_eval"]["max_x_mean"],
+                "post_greedy_best_x": r["post_eval"]["max_x_best"],
+                "post_sampled_mean_x": r["post_eval_sampled"]["max_x_mean"],
+                "post_sampled_best_x": r["post_eval_sampled"]["max_x_best"],
+                "post_death_rate": r["post_eval"]["death_rate"],
+                "train_final_mean_x": float(np.mean(tail)) if tail else float("nan"),
+                "flags": int(sum(e["flag_get"] for e in r["post_eval"]["episodes"])),
+                "responsive_motor_fraction": r["motor_readout_diagnostics"]["responsive_fraction"],
+            }
+        )
 
     def best_of(row):
         return max(row["post_greedy_mean_x"], row["post_sampled_mean_x"])
@@ -649,7 +783,8 @@ def compare_vision_conditions(results: dict[str, dict], out_dir: str | Path,
             if row["condition"] != "real":
                 summary[f"real_minus_{row['condition']}_mean_x"] = round(best_of(real) - best_of(row), 1)
                 summary[f"real_minus_{row['condition']}_train_x"] = round(
-                    real["train_final_mean_x"] - row["train_final_mean_x"], 1)
+                    real["train_final_mean_x"] - row["train_final_mean_x"], 1
+                )
 
     colors = {"real": "#4878d0", "zero": "#d65f5f", "clock": "#ee854a"}
     fig, axes = plt.subplots(1, 2, figsize=(14, 4.5))
@@ -661,17 +796,27 @@ def compare_vision_conditions(results: dict[str, dict], out_dir: str | Path,
         x = np.array([h["mean_max_x"] for h in hist], dtype=float)
         x = np.where(np.isfinite(x), x, np.nanmean(x))
         k = min(10, len(x))
-        axes[0].plot(steps[k - 1:], np.convolve(x, np.ones(k) / k, mode="valid"),
-                     color=colors.get(cond), label=cond)
+        axes[0].plot(steps[k - 1 :], np.convolve(x, np.ones(k) / k, mode="valid"), color=colors.get(cond), label=cond)
     axes[0].set_title("Training: mean max x per update (10-update average)")
     axes[0].set_xlabel("agent steps")
     axes[0].legend()
     axes[0].grid(alpha=0.25)
     idx = np.arange(len(rows))
-    axes[1].bar(idx - 0.2, [r["post_greedy_mean_x"] for r in rows], 0.4, label="greedy",
-                color=[colors.get(r["condition"], "gray") for r in rows])
-    axes[1].bar(idx + 0.2, [r["post_sampled_mean_x"] for r in rows], 0.4, label="sampled",
-                color=[colors.get(r["condition"], "gray") for r in rows], alpha=0.5)
+    axes[1].bar(
+        idx - 0.2,
+        [r["post_greedy_mean_x"] for r in rows],
+        0.4,
+        label="greedy",
+        color=[colors.get(r["condition"], "gray") for r in rows],
+    )
+    axes[1].bar(
+        idx + 0.2,
+        [r["post_sampled_mean_x"] for r in rows],
+        0.4,
+        label="sampled",
+        color=[colors.get(r["condition"], "gray") for r in rows],
+        alpha=0.5,
+    )
     axes[1].set_xticks(idx, [r["condition"] for r in rows])
     axes[1].set_title("After training: mean max x over evaluation episodes")
     axes[1].legend()

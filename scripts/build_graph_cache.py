@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import argparse
@@ -18,18 +17,28 @@ def main() -> None:
     p.add_argument("--cache-dir", default=None)
     p.add_argument("--min-weight", type=float, default=1.0)
     p.add_argument("--keep-self-loops", action="store_true")
-    p.add_argument("--status", nargs="*", default=["Traced"],
-                   help="Body statuses to keep (pass --status with no value to keep all).")
+    p.add_argument(
+        "--status",
+        nargs="*",
+        default=["Traced"],
+        help="Body statuses to keep (pass --status with no value to keep all).",
+    )
     p.add_argument("--rebuild", action="store_true", help="Ignore an existing cache.")
     args = p.parse_args()
 
-    graph = load_connectome(args.data_dir, args.cache_dir, args.min_weight,
-                            drop_self_loops=not args.keep_self_loops, statuses=args.status or None,
-                            use_cache=not args.rebuild)
-    print(f"sensory={len(graph.sensory_indices()):,} motor={len(graph.motor_indices()):,} "
-          f"descending={len(graph.descending_indices()):,}")
-    print(json.dumps({k: v for k, v in asdict(graph.report).items()
-                      if k in ("columns_used", "nt_counts")}, indent=2))
+    graph = load_connectome(
+        args.data_dir,
+        args.cache_dir,
+        args.min_weight,
+        drop_self_loops=not args.keep_self_loops,
+        statuses=args.status or None,
+        use_cache=not args.rebuild,
+    )
+    print(
+        f"sensory={len(graph.sensory_indices()):,} motor={len(graph.motor_indices()):,} "
+        f"descending={len(graph.descending_indices()):,}"
+    )
+    print(json.dumps({k: v for k, v in asdict(graph.report).items() if k in ("columns_used", "nt_counts")}, indent=2))
 
 
 if __name__ == "__main__":

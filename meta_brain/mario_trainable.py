@@ -54,8 +54,19 @@ class FullBrainConfig:
     hidden: int = 128
 
     def validate(self):
-        for key in ("n_envs", "rollout", "bptt", "micro_steps", "updates", "epochs", "frame_skip",
-                    "checkpoint_every", "eval_every", "validation_episodes", "final_episodes"):
+        for key in (
+            "n_envs",
+            "rollout",
+            "bptt",
+            "micro_steps",
+            "updates",
+            "epochs",
+            "frame_skip",
+            "checkpoint_every",
+            "eval_every",
+            "validation_episodes",
+            "final_episodes",
+        ):
             if getattr(self, key) <= 0:
                 raise ValueError(f"{key} must be positive")
         if self.rollout % self.bptt:
@@ -66,8 +77,7 @@ class FullBrainConfig:
 
 def graph_fingerprint(graph: ConnectomeArrays) -> str:
     h = hashlib.sha256()
-    for a in (graph.body_id, graph.pre, graph.post, graph.count, graph.nt_code,
-              graph.cell_type, graph.superclass):
+    for a in (graph.body_id, graph.pre, graph.post, graph.count, graph.nt_code, graph.cell_type, graph.superclass):
         a = np.ascontiguousarray(a)
         h.update(str(a.dtype).encode())
         h.update(memoryview(a).cast("B"))
@@ -83,14 +93,19 @@ def reservoir_weights(graph: ConnectomeArrays) -> np.ndarray:
 
 
 class TrainableBrain(nn.Module):
-    def __init__(self, structure: SparseStructure, weights, sensory, motor, cell_type,
-                 n_actions: int, cfg: FullBrainConfig):
+    def __init__(
+        self, structure: SparseStructure, weights, sensory, motor, cell_type, n_actions: int, cfg: FullBrainConfig
+    ):
         super().__init__()
         cfg.validate()
         self.structure, self.cfg, self.n_actions = structure, cfg, n_actions
         device = structure.device
-        for name, a, dtype in (("weights", weights, torch.float32), ("sensory", sensory, torch.long),
-                               ("motor", motor, torch.long), ("types", cell_type, torch.long)):
+        for name, a, dtype in (
+            ("weights", weights, torch.float32),
+            ("sensory", sensory, torch.long),
+            ("motor", motor, torch.long),
+            ("types", cell_type, torch.long),
+        ):
             self.register_buffer(name, torch.as_tensor(a, dtype=dtype, device=device), persistent=False)
         if not len(self.sensory) or not len(self.motor):
             raise ValueError("The full graph needs visual sensory and motor neurons")
@@ -99,9 +114,14 @@ class TrainableBrain(nn.Module):
         proj = torch.randn(cfg.latent, len(self.sensory), generator=gen) / math.sqrt(cfg.latent)
         self.register_buffer("projection", proj.to(device), persistent=False)
         self.encoder = nn.Sequential(
-            nn.Conv2d(2, 16, 5, stride=2, padding=2), nn.ELU(),
-            nn.Conv2d(16, 32, 3, stride=2, padding=1), nn.ELU(),
-            nn.Flatten(), nn.Linear(32 * 8 * 8, cfg.latent), nn.Tanh())
+            nn.Conv2d(2, 16, 5, stride=2, padding=2),
+            nn.ELU(),
+            nn.Conv2d(16, 32, 3, stride=2, padding=1),
+            nn.ELU(),
+            nn.Flatten(),
+            nn.Linear(32 * 8 * 8, cfg.latent),
+            nn.Tanh(),
+        )
         self.recurrent = nn.Parameter(torch.full((n_types,), math.log(0.5 / 0.4)))
         self.decay = nn.Parameter(torch.full((n_types,), math.log(0.5 / 0.25)))
         self.input_scale = nn.Parameter(torch.full((n_types,), math.log(0.75 / 3.0)))
@@ -124,11 +144,11 @@ class TrainableBrain(nn.Module):
         code = self.encoder(images)
         if self.cfg.vision == "zero":
             code = code * 0
-        scale = .25 + 3.75 * torch.sigmoid(self.input_scale[self.types[self.sensory]])
+        scale = 0.25 + 3.75 * torch.sigmoid(self.input_scale[self.types[self.sensory]])
         drive = torch.zeros_like(state).index_add(0, self.sensory, (code @ self.projection).t() * scale[:, None])
-        gain = .9 * torch.sigmoid(self.recurrent[self.types])[:, None]
-        decay = .2 + .75 * torch.sigmoid(self.decay[self.types])[:, None]
-        bias = .1 * torch.tanh(self.bias[self.types])[:, None]
+        gain = 0.9 * torch.sigmoid(self.recurrent[self.types])[:, None]
+        decay = 0.2 + 0.75 * torch.sigmoid(self.decay[self.types])[:, None]
+        bias = 0.1 * torch.tanh(self.bias[self.types])[:, None]
         for _ in range(self.cfg.micro_steps):
             message = sparse_propagate(state, self.weights, self.structure)
             state = decay * state + (1 - decay) * torch.tanh(gain * message + drive + bias)
@@ -140,8 +160,12 @@ class TrainableBrain(nn.Module):
 class RecurrentCollector:
     def __init__(self, model, factory, cfg, seed_offset=0):
         self.model, self.cfg = model, cfg
-        self.runners = [MarioRunner(factory(), cfg.frame_skip, cfg.noop_max, cfg.stuck_steps,
-                                    cfg.max_steps, cfg.seed + seed_offset + i) for i in range(cfg.n_envs)]
+        self.runners = [
+            MarioRunner(
+                factory(), cfg.frame_skip, cfg.noop_max, cfg.stuck_steps, cfg.max_steps, cfg.seed + seed_offset + i
+            )
+            for i in range(cfg.n_envs)
+        ]
         self.vision = VisualInput(cfg.vision, seed=cfg.seed)
         self.prev = [None] * cfg.n_envs
         self.images = np.stack([self.encode(i, r.reset()) for i, r in enumerate(self.runners)])
@@ -188,23 +212,33 @@ class RecurrentCollector:
             bootstrap = torch.zeros(cfg.n_envs, device=device)
             ids = np.flatnonzero(cutoffs)
             if len(ids):
-                _, v, _ = self.model(torch.as_tensor(np.stack([terminal_images[i] for i in ids]), device=device),
-                                     next_state[:, ids])
+                _, v, _ = self.model(
+                    torch.as_tensor(np.stack([terminal_images[i] for i in ids]), device=device), next_state[:, ids]
+                )
                 bootstrap[torch.as_tensor(ids, device=device)] = v
-            for key, value in (("images", images), ("resets", masks), ("actions", actions),
-                               ("logp", dist.log_prob(actions)), ("values", values),
-                               ("rewards", torch.tensor(rewards, device=device)),
-                               ("dones", torch.tensor(dones, device=device)), ("bootstrap", bootstrap)):
+            for key, value in (
+                ("images", images),
+                ("resets", masks),
+                ("actions", actions),
+                ("logp", dist.log_prob(actions)),
+                ("values", values),
+                ("rewards", torch.tensor(rewards, device=device)),
+                ("dones", torch.tensor(dones, device=device)),
+                ("bootstrap", bootstrap),
+            ):
                 data[key].append(value)
             self.images = np.stack(next_images)
             self.state, self.reset_mask = next_state, np.asarray(dones, np.float32)
-        _, last, _ = self.model(torch.as_tensor(self.images, device=device),
-                                self.state * (1 - torch.as_tensor(self.reset_mask, device=device))[None, :])
+        _, last, _ = self.model(
+            torch.as_tensor(self.images, device=device),
+            self.state * (1 - torch.as_tensor(self.reset_mask, device=device))[None, :],
+        )
         data = {k: torch.stack(v) for k, v in data.items()}
         nxt = torch.cat([data["values"][1:], last[None]], dim=0)
         nxt = torch.where(data["dones"], data["bootstrap"], nxt)
         data["advantages"], data["returns"] = generalized_advantages(
-            data["rewards"], data["values"], nxt, data["dones"], cfg.gamma, cfg.gae_lambda)
+            data["rewards"], data["values"], nxt, data["dones"], cfg.gamma, cfg.gae_lambda
+        )
         data["states"], data["episodes"] = boundaries, episodes
         return data
 
@@ -267,8 +301,9 @@ def ppo_update(model, optimizer, data, cfg):
             pg = -torch.minimum(ratio * adv[sl], ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * adv[sl]).mean()
             v = torch.stack(vals)
             vclip = data["values"][sl] + (v - data["values"][sl]).clamp(-cfg.clip, cfg.clip)
-            vloss = .5 * torch.maximum((v - data["returns"][sl]).square(),
-                                      (vclip - data["returns"][sl]).square()).mean()
+            vloss = (
+                0.5 * torch.maximum((v - data["returns"][sl]).square(), (vclip - data["returns"][sl]).square()).mean()
+            )
             ent = dist.entropy().mean()
             loss = pg + cfg.value_coef * vloss - cfg.entropy * ent
             if not torch.isfinite(loss):
@@ -291,8 +326,9 @@ def _mean_stats(rows):
 
 @torch.no_grad()
 def evaluate_brain(model, factory, cfg, episodes, seed, greedy=True, record=False, vision_mode=None):
-    runner = MarioRunner(factory(), cfg.frame_skip, cfg.noop_max, cfg.stuck_steps, cfg.max_steps,
-                         seed, record_stride=cfg.frame_skip)
+    runner = MarioRunner(
+        factory(), cfg.frame_skip, cfg.noop_max, cfg.stuck_steps, cfg.max_steps, seed, record_stride=cfg.frame_skip
+    )
     vision = VisualInput(vision_mode or cfg.vision, seed=cfg.seed)
     generator = torch.Generator().manual_seed(seed)
     rows, best, frames = [], None, []
@@ -304,8 +340,11 @@ def evaluate_brain(model, factory, cfg, episodes, seed, greedy=True, record=Fals
                 code, prev = vision(obs, prev, runner.steps)
                 image = torch.as_tensor(code.reshape(1, 2, 32, 32), device=model.device)
                 logits, _, state = model(image, state)
-                action = (int(logits.argmax(-1)) if greedy else
-                          int(torch.multinomial(logits.softmax(-1).cpu(), 1, generator=generator)))
+                action = (
+                    int(logits.argmax(-1))
+                    if greedy
+                    else int(torch.multinomial(logits.softmax(-1).cpu(), 1, generator=generator))
+                )
                 obs, _, done, _ = runner.step(action)
             row = runner.episode_summary()
             rows.append(row)
@@ -328,12 +367,19 @@ def save_checkpoint(path, model, optimizer, cfg, graph_id, update, history, best
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    state = {"format": 3, "config": asdict(cfg), "graph_id": graph_id, "update": update,
-             "model": {k: v.detach().cpu() for k, v in model.state_dict().items()},
-             "optimizer": optimizer.state_dict(), "history": history, "best_key": list(best_key),
-             "torch_rng": torch.get_rng_state(),
-             "cuda_rng": torch.cuda.get_rng_state_all() if model.device.type == "cuda" else [],
-             "resume_semantics": "weights_optimizer_counters_rng; fresh emulator episodes"}
+    state = {
+        "format": 3,
+        "config": asdict(cfg),
+        "graph_id": graph_id,
+        "update": update,
+        "model": {k: v.detach().cpu() for k, v in model.state_dict().items()},
+        "optimizer": optimizer.state_dict(),
+        "history": history,
+        "best_key": list(best_key),
+        "torch_rng": torch.get_rng_state(),
+        "cuda_rng": torch.cuda.get_rng_state_all() if model.device.type == "cuda" else [],
+        "resume_semantics": "weights_optimizer_counters_rng; fresh emulator episodes",
+    }
     torch.save(state, tmp)
     tmp.replace(path)
 
@@ -376,11 +422,16 @@ def preflight(model, cfg):
     probe_optimizer = torch.optim.Adam(model.parameters(), lr=0)
     probe_optimizer.step()
     model.zero_grad(set_to_none=True)
-    return {"trainable_parameters": sum(p.numel() for p in model.parameters()),
-            "encoder_gradient_norm": sum(g for k, g in grads.items() if k.startswith("encoder")),
-            "peak_gpu_gib": (torch.cuda.max_memory_allocated(model.device) / 2**30
-                             if model.device.type == "cuda" else None),
-            "n_envs": cfg.n_envs, "bptt": cfg.bptt, "micro_steps": cfg.micro_steps}
+    return {
+        "trainable_parameters": sum(p.numel() for p in model.parameters()),
+        "encoder_gradient_norm": sum(g for k, g in grads.items() if k.startswith("encoder")),
+        "peak_gpu_gib": (
+            torch.cuda.max_memory_allocated(model.device) / 2**30 if model.device.type == "cuda" else None
+        ),
+        "n_envs": cfg.n_envs,
+        "bptt": cfg.bptt,
+        "micro_steps": cfg.micro_steps,
+    }
 
 
 def run_full_brain(model, factory: Callable, cfg, out_dir, graph_id, resume=True, log=print):
@@ -412,11 +463,16 @@ def run_full_brain(model, factory: Callable, cfg, out_dir, graph_id, resume=True
             stats = ppo_update(model, optimizer, data, cfg)
             episodes = data.pop("episodes")
             del data
-            row = {"update": update + 1, "agent_steps": (update + 1) * cfg.rollout * cfg.n_envs,
-                   "episodes": len(episodes), "flags": sum(e["flag_get"] for e in episodes),
-                   "mean_max_x": float(np.mean([e["max_x"] for e in episodes])) if episodes else None,
-                   "best_max_x": max((e["max_x"] for e in episodes), default=None),
-                   "seconds": round(time.monotonic() - t0, 3), **stats}
+            row = {
+                "update": update + 1,
+                "agent_steps": (update + 1) * cfg.rollout * cfg.n_envs,
+                "episodes": len(episodes),
+                "flags": sum(e["flag_get"] for e in episodes),
+                "mean_max_x": float(np.mean([e["max_x"] for e in episodes])) if episodes else None,
+                "best_max_x": max((e["max_x"] for e in episodes), default=None),
+                "seconds": round(time.monotonic() - t0, 3),
+                **stats,
+            }
             history.append(row)
             completed = update + 1
             if completed % cfg.checkpoint_every == 0:
@@ -431,8 +487,10 @@ def run_full_brain(model, factory: Callable, cfg, out_dir, graph_id, resume=True
                     atomic_json(out / "best_validation.json", result)
                 save_checkpoint(latest, model, optimizer, cfg, graph_id, completed, history, best_key)
             if completed == 1 or completed % cfg.checkpoint_every == 0:
-                log(f"update {completed}/{cfg.updates} steps={row['agent_steps']:,} "
-                    f"mean_x={row['mean_max_x']} flags={row['flags']} entropy={row.get('entropy', 0):.3f}")
+                log(
+                    f"update {completed}/{cfg.updates} steps={row['agent_steps']:,} "
+                    f"mean_x={row['mean_max_x']} flags={row['flags']} entropy={row.get('entropy', 0):.3f}"
+                )
         save_checkpoint(latest, model, optimizer, cfg, graph_id, completed, history, best_key)
     except KeyboardInterrupt:
         log("Interrupted. Resume from the last complete checkpoint; partial updates were not saved.")
@@ -442,19 +500,29 @@ def run_full_brain(model, factory: Callable, cfg, out_dir, graph_id, resume=True
     selected = best_path if best_path.exists() else latest
     selected_ck = load_checkpoint(selected, model, None, cfg, graph_id)
     greedy, frames = evaluate_brain(model, factory, cfg, cfg.final_episodes, cfg.seed + 200_000, record=True)
-    sampled, sampled_frames = evaluate_brain(model, factory, cfg, cfg.final_episodes,
-                                            cfg.seed + 200_000, greedy=False, record=True)
+    sampled, sampled_frames = evaluate_brain(
+        model, factory, cfg, cfg.final_episodes, cfg.seed + 200_000, greedy=False, record=True
+    )
     codec = save_video(frames, out / "post_greedy.mp4", fps=max(1, round(60 / cfg.frame_skip)))
     save_video(sampled_frames, out / "post_sampled.mp4", fps=max(1, round(60 / cfg.frame_skip)))
-    results = {"experiment": "Meta-Brain V3 trainable full-connectome PPO", "graph_id": graph_id,
-               "config": asdict(cfg), "completed_updates": completed, "selected_update": selected_ck["update"],
-               "stop_reason": stop_reason, "post_eval": greedy, "post_eval_sampled": sampled,
-               "selected_checkpoint": selected.name, "video_codec": codec,
-               "trainable": "CNN vision; cell-type input/recurrent gains, decay, bias; nonlinear motor heads",
-               "fixed": "signed synapse counts, topology and compact sensory projection basis; no visual bypass",
-               "claim_status": ("DEMONSTRATED_SUCCESS" if greedy["all_success_no_death"]
-                                else "RUN_COMPLETED_BUT_SUCCESS_NOT_DEMONSTRATED"),
-               "resume_semantics": "training resumes; in-flight emulator trajectories restart",
-               "history": history}
+    results = {
+        "experiment": "Meta-Brain V3 trainable full-connectome PPO",
+        "graph_id": graph_id,
+        "config": asdict(cfg),
+        "completed_updates": completed,
+        "selected_update": selected_ck["update"],
+        "stop_reason": stop_reason,
+        "post_eval": greedy,
+        "post_eval_sampled": sampled,
+        "selected_checkpoint": selected.name,
+        "video_codec": codec,
+        "trainable": "CNN vision; cell-type input/recurrent gains, decay, bias; nonlinear motor heads",
+        "fixed": "signed synapse counts, topology and compact sensory projection basis; no visual bypass",
+        "claim_status": (
+            "DEMONSTRATED_SUCCESS" if greedy["all_success_no_death"] else "RUN_COMPLETED_BUT_SUCCESS_NOT_DEMONSTRATED"
+        ),
+        "resume_semantics": "training resumes; in-flight emulator trajectories restart",
+        "history": history,
+    }
     atomic_json(out / "results.json", results)
     return results

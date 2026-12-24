@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import warnings
@@ -15,7 +14,6 @@ DEFAULT_EDGE_CHUNK = 1 << 22
 
 @dataclass
 class SparseStructure:
-
     n: int
     pre: torch.Tensor
     post: torch.Tensor
@@ -35,10 +33,16 @@ class SparseStructure:
         return self.pre.device
 
     @classmethod
-    def from_edges(cls, pre, post, n: int, device: torch.device | str | None = None,
-                   index_dtype: torch.dtype = torch.int64,
-                   edge_chunk: int = DEFAULT_EDGE_CHUNK,
-                   edge_grad_kernel: str = "auto") -> "SparseStructure":  # noqa: UP037
+    def from_edges(
+        cls,
+        pre,
+        post,
+        n: int,
+        device: torch.device | str | None = None,
+        index_dtype: torch.dtype = torch.int64,
+        edge_chunk: int = DEFAULT_EDGE_CHUNK,
+        edge_grad_kernel: str = "auto",
+    ) -> "SparseStructure":  # noqa: UP037
         pre = np.asarray(pre, dtype=np.int64)
         post = np.asarray(post, dtype=np.int64)
         if len(pre) > 1:
@@ -57,14 +61,25 @@ class SparseStructure:
         def to(a: np.ndarray, dtype: torch.dtype = index_dtype) -> torch.Tensor:
             return torch.as_tensor(a).to(device=device, dtype=dtype)
 
-        return cls(n=n, pre=to(pre, torch.long), post=to(post, torch.long), crow=to(crow),
-                   t_crow=to(t_crow), t_col=to(post[t_perm]), t_perm=to(t_perm, torch.long),
-                   edge_chunk=edge_chunk, edge_grad_kernel=edge_grad_kernel)
+        return cls(
+            n=n,
+            pre=to(pre, torch.long),
+            post=to(post, torch.long),
+            crow=to(crow),
+            t_crow=to(t_crow),
+            t_col=to(post[t_perm]),
+            t_perm=to(t_perm, torch.long),
+            edge_chunk=edge_chunk,
+            edge_grad_kernel=edge_grad_kernel,
+        )
 
     def to(self, device: torch.device | str) -> "SparseStructure":  # noqa: UP037
-        return SparseStructure(self.n, *(getattr(self, f).to(device) for f in
-                                         ("pre", "post", "crow", "t_crow", "t_col", "t_perm")),
-                               edge_chunk=self.edge_chunk, edge_grad_kernel=self.edge_grad_kernel)
+        return SparseStructure(
+            self.n,
+            *(getattr(self, f).to(device) for f in ("pre", "post", "crow", "t_crow", "t_col", "t_perm")),
+            edge_chunk=self.edge_chunk,
+            edge_grad_kernel=self.edge_grad_kernel,
+        )
 
     def matrix(self, values: torch.Tensor) -> torch.Tensor:
         col = self.pre.to(self.crow.dtype)
@@ -74,8 +89,9 @@ class SparseStructure:
         return torch.sparse_csr_tensor(self.t_crow, self.t_col, values[self.t_perm], (self.n, self.n))
 
     def nbytes(self) -> int:
-        return sum(t.numel() * t.element_size() for t in
-                   (self.pre, self.post, self.crow, self.t_crow, self.t_col, self.t_perm))
+        return sum(
+            t.numel() * t.element_size() for t in (self.pre, self.post, self.crow, self.t_crow, self.t_col, self.t_perm)
+        )
 
 
 def _edge_grad(structure: SparseStructure, grad_y: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
@@ -97,8 +113,7 @@ def _edge_grad_gather(structure: SparseStructure, grad_y: torch.Tensor, x: torch
     step = max(1, int(structure.edge_chunk))
     for s in range(0, structure.e, step):
         e = min(s + step, structure.e)
-        out[s:e] = (grad_y.index_select(0, structure.post[s:e]) *
-                    x.index_select(0, structure.pre[s:e])).sum(dim=1)
+        out[s:e] = (grad_y.index_select(0, structure.post[s:e]) * x.index_select(0, structure.pre[s:e])).sum(dim=1)
     return out
 
 

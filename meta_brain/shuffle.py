@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -35,8 +34,9 @@ def _bad_edges(pre: np.ndarray, post: np.ndarray, n: int) -> np.ndarray:
     return dup | (pre == post)
 
 
-def _repair(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
-            rng: np.random.Generator, max_rounds: int) -> tuple[np.ndarray, int]:
+def _repair(
+    pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int, rng: np.random.Generator, max_rounds: int
+) -> tuple[np.ndarray, int]:
     pre64 = pre.astype(np.int64)
     post = post.astype(np.int64)
     order = np.argsort(group, kind="stable")
@@ -57,8 +57,13 @@ def _repair(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
         bb = np.repeat(bad, c)
         gg = gpos[bb]
         pp = order[start[gg] + (rng.random(len(bb)) * size[gg]).astype(np.int64)]
-        valid = ((bb != pp) & (pre64[bb] != post[pp]) & (pre64[pp] != post[bb])
-                 & ~present(post[pp] * n + pre64[bb]) & ~present(post[bb] * n + pre64[pp]))
+        valid = (
+            (bb != pp)
+            & (pre64[bb] != post[pp])
+            & (pre64[pp] != post[bb])
+            & ~present(post[pp] * n + pre64[bb])
+            & ~present(post[bb] * n + pre64[pp])
+        )
         valid = valid.reshape(len(bad), c)
         has = valid.any(axis=1)
         b = bad[has]
@@ -67,13 +72,12 @@ def _repair(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
         _, first = np.unique(np.concatenate([b, p]), return_index=True)
         once = np.zeros(2 * len(b), dtype=bool)
         once[first] = True
-        ok = once[: len(b)] & once[len(b):]
+        ok = once[: len(b)] & once[len(b) :]
         b, p = b[ok], p[ok]
         new_b, new_p = post[p] * n + pre64[b], post[b] * n + pre64[p]
-        _, inv, counts = np.unique(np.concatenate([new_b, new_p]), return_inverse=True,
-                                   return_counts=True)
+        _, inv, counts = np.unique(np.concatenate([new_b, new_p]), return_inverse=True, return_counts=True)
         clash = counts[inv] > 1
-        ok = ~(clash[: len(b)] | clash[len(b):])
+        ok = ~(clash[: len(b)] | clash[len(b) :])
         b, p = b[ok], p[ok]
         post[b], post[p] = post[p], post[b].copy()
         stalled = stalled + 1 if len(b) == 0 else 0
@@ -82,20 +86,20 @@ def _repair(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
     return post.astype(np.int32), rounds
 
 
-def _finish(method: str, pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: int,
-            rounds: int) -> tuple[Edges, ShuffleReport]:
+def _finish(
+    method: str, pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: int, rounds: int
+) -> tuple[Edges, ShuffleReport]:
     loops = pre == post
     pre, post, count = pre[~loops], post[~loops], count[~loops]
     edges_before = len(pre)
     pre, post, count, merged = merge_duplicates(pre, post, count, n)
-    report = ShuffleReport(method, edges_before + int(loops.sum()), len(pre), rounds,
-                           int(loops.sum()), merged)
+    report = ShuffleReport(method, edges_before + int(loops.sum()), len(pre), rounds, int(loops.sum()), merged)
     return (pre, post, count), report
 
 
-def degree_preserving_shuffle(pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: int,
-                              seed: int | None = None, max_rounds: int = 100
-                              ) -> tuple[Edges, ShuffleReport]:
+def degree_preserving_shuffle(
+    pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: int, seed: int | None = None, max_rounds: int = 100
+) -> tuple[Edges, ShuffleReport]:
     rng = np.random.default_rng(seed)
     group = np.zeros(len(pre), dtype=np.int64)
     new_post = rng.permutation(post)
@@ -103,8 +107,9 @@ def degree_preserving_shuffle(pre: np.ndarray, post: np.ndarray, count: np.ndarr
     return _finish("degree_preserving", pre.copy(), new_post, count.copy(), n, rounds)
 
 
-def _swap_sweeps(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
-                 rng: np.random.Generator, sweeps: int) -> tuple[np.ndarray, int]:
+def _swap_sweeps(
+    pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int, rng: np.random.Generator, sweeps: int
+) -> tuple[np.ndarray, int]:
     pre64 = pre.astype(np.int64)
     post = post.astype(np.int64)
     accepted = 0
@@ -124,21 +129,26 @@ def _swap_sweeps(pre: np.ndarray, post: np.ndarray, group: np.ndarray, n: int,
             return existing[i] == k
 
         new_a, new_b = post[b] * n + pre64[a], post[a] * n + pre64[b]
-        ok = ((post[a] != post[b]) & (pre64[a] != post[b]) & (pre64[b] != post[a])
-              & ~present(new_a) & ~present(new_b))
+        ok = (post[a] != post[b]) & (pre64[a] != post[b]) & (pre64[b] != post[a]) & ~present(new_a) & ~present(new_b)
         a, b, new_a, new_b = a[ok], b[ok], new_a[ok], new_b[ok]
         _, inv, counts = np.unique(np.concatenate([new_a, new_b]), return_inverse=True, return_counts=True)
         clash = counts[inv] > 1
-        keep = ~(clash[: len(a)] | clash[len(a):])
+        keep = ~(clash[: len(a)] | clash[len(a) :])
         a, b = a[keep], b[keep]
         post[a], post[b] = post[b], post[a].copy()
         accepted += len(a)
     return post.astype(np.int32), accepted
 
 
-def type_preserving_shuffle(pre: np.ndarray, post: np.ndarray, count: np.ndarray, n: int,
-                            cell_type: np.ndarray, seed: int | None = None,
-                            sweeps: int = 10) -> tuple[Edges, ShuffleReport]:
+def type_preserving_shuffle(
+    pre: np.ndarray,
+    post: np.ndarray,
+    count: np.ndarray,
+    n: int,
+    cell_type: np.ndarray,
+    seed: int | None = None,
+    sweeps: int = 10,
+) -> tuple[Edges, ShuffleReport]:
     rng = np.random.default_rng(seed)
     n_types = int(cell_type.max()) + 1 if len(cell_type) else 1
     group = cell_type[pre].astype(np.int64) * n_types + cell_type[post].astype(np.int64)
@@ -148,8 +158,9 @@ def type_preserving_shuffle(pre: np.ndarray, post: np.ndarray, count: np.ndarray
     return edges, report
 
 
-def random_sparse_graph(n: int, e: int, count: np.ndarray, seed: int | None = None,
-                        max_rounds: int = 100) -> tuple[Edges, ShuffleReport]:
+def random_sparse_graph(
+    n: int, e: int, count: np.ndarray, seed: int | None = None, max_rounds: int = 100
+) -> tuple[Edges, ShuffleReport]:
     rng = np.random.default_rng(seed)
     pre = rng.integers(0, n, e, dtype=np.int64)
     post = rng.integers(0, n, e, dtype=np.int64)

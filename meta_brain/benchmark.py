@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import gc
@@ -14,7 +13,7 @@ from torch.utils.checkpoint import checkpoint
 from .graph import merge_duplicates
 from .sparse_ops import SparseStructure, reference_propagate, sparse_propagate
 
-GIB = 1024 ** 3
+GIB = 1024**3
 OPS: dict[str, Callable] = {"custom": sparse_propagate, "reference": reference_propagate}
 
 
@@ -31,10 +30,17 @@ def synthetic_graph(n: int, e: int, n_types: int, seed: int = 0, n_readout: int 
     if len(pre) > e:
         idx = np.sort(rng.choice(len(pre), e, replace=False))
         pre, post, count = pre[idx], post[idx], count[idx]
-    return dict(n=n, pre=pre, post=post, count=count,
-                cell_type=rng.integers(0, n_types, n).astype(np.int32), n_types=n_types,
-                sign=np.where(rng.random(n) < 0.3, -1.0, 1.0).astype(np.float32),
-                readout=rng.choice(n, min(n_readout, n), replace=False), source="synthetic")
+    return dict(
+        n=n,
+        pre=pre,
+        post=post,
+        count=count,
+        cell_type=rng.integers(0, n_types, n).astype(np.int32),
+        n_types=n_types,
+        sign=np.where(rng.random(n) < 0.3, -1.0, 1.0).astype(np.float32),
+        readout=rng.choice(n, min(n_readout, n), replace=False),
+        source="synthetic",
+    )
 
 
 def base_weights(pre: np.ndarray, post: np.ndarray, count: np.ndarray, sign: np.ndarray, n: int) -> np.ndarray:
@@ -67,16 +73,38 @@ def _is_oom(exc: BaseException) -> bool:
     return isinstance(exc, (oom, MemoryError)) or "out of memory" in str(exc).lower()
 
 
-def bptt_workload(structure: SparseStructure, base: torch.Tensor, edge_pair: torch.Tensor,
-                  n_pairs: int, cell_type: torch.Tensor, n_types: int, readout: torch.Tensor,
-                  op: str = "custom", batch: int = 8, frames: int = 4, micro_steps: int = 8,
-                  use_checkpoint: bool = True, iters: int = 2, warmup: int = 1, seed: int = 0,
-                  dt: float = 0.25, gain: float = 1.6) -> dict:
+def bptt_workload(
+    structure: SparseStructure,
+    base: torch.Tensor,
+    edge_pair: torch.Tensor,
+    n_pairs: int,
+    cell_type: torch.Tensor,
+    n_types: int,
+    readout: torch.Tensor,
+    op: str = "custom",
+    batch: int = 8,
+    frames: int = 4,
+    micro_steps: int = 8,
+    use_checkpoint: bool = True,
+    iters: int = 2,
+    warmup: int = 1,
+    seed: int = 0,
+    dt: float = 0.25,
+    gain: float = 1.6,
+) -> dict:
     device = structure.device
     propagate_fn = OPS[op]
-    row = {"op": op, "batch": batch, "frames": frames, "micro_steps": micro_steps,
-           "checkpoint": bool(use_checkpoint), "neurons": structure.n, "edges": structure.e,
-           "type_pairs": int(n_pairs), "cell_types": int(n_types)}
+    row = {
+        "op": op,
+        "batch": batch,
+        "frames": frames,
+        "micro_steps": micro_steps,
+        "checkpoint": bool(use_checkpoint),
+        "neurons": structure.n,
+        "edges": structure.e,
+        "type_pairs": int(n_pairs),
+        "cell_types": int(n_types),
+    }
     gc.collect()
     if device.type == "cuda":
         torch.cuda.empty_cache()
@@ -89,8 +117,9 @@ def bptt_workload(structure: SparseStructure, base: torch.Tensor, edge_pair: tor
         params = [log_tau, v0, pair_gain]
         drive = (torch.randn(frames, structure.n, batch, generator=gen) * 0.1).to(device)
 
-        def frame(v: torch.Tensor, values: torch.Tensor, alpha: torch.Tensor, rest: torch.Tensor,
-                  ext: torch.Tensor) -> torch.Tensor:
+        def frame(
+            v: torch.Tensor, values: torch.Tensor, alpha: torch.Tensor, rest: torch.Tensor, ext: torch.Tensor
+        ) -> torch.Tensor:
             for _ in range(micro_steps):
                 rec = propagate_fn(torch.tanh(F.relu(v)), values, structure)
                 v = v + alpha * (-v + rest + gain * rec + ext)
@@ -140,7 +169,7 @@ def bptt_workload(structure: SparseStructure, base: torch.Tensor, edge_pair: tor
     fwd = float(np.median([a for a, _ in timings]))
     bwd = float(np.median([b for _, b in timings]))
     steps = frames * micro_steps
-    peak = (torch.cuda.max_memory_allocated(device) if device.type == "cuda" else process_peak_bytes())
+    peak = torch.cuda.max_memory_allocated(device) if device.type == "cuda" else process_peak_bytes()
     row.update(
         status="OK",
         forward_s=round(fwd, 4),
@@ -154,10 +183,20 @@ def bptt_workload(structure: SparseStructure, base: torch.Tensor, edge_pair: tor
     return row
 
 
-def prepare_tensors(n: int, pre: np.ndarray, post: np.ndarray, count: np.ndarray, sign: np.ndarray,
-                    cell_type: np.ndarray, n_types: int, readout: np.ndarray, device: torch.device | str,
-                    edge_pair: np.ndarray | None = None, n_pairs: int | None = None,
-                    index_dtype: torch.dtype = torch.int32) -> dict:
+def prepare_tensors(
+    n: int,
+    pre: np.ndarray,
+    post: np.ndarray,
+    count: np.ndarray,
+    sign: np.ndarray,
+    cell_type: np.ndarray,
+    n_types: int,
+    readout: np.ndarray,
+    device: torch.device | str,
+    edge_pair: np.ndarray | None = None,
+    n_pairs: int | None = None,
+    index_dtype: torch.dtype = torch.int32,
+) -> dict:
     from .graph import type_pair_index
 
     if edge_pair is None:

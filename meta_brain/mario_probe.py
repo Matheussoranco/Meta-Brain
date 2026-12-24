@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -25,12 +24,10 @@ def smb_labels(env, pipes: Sequence[int] = PIPES_1_1) -> dict[str, float]:
                 goomba = dx
     ahead = [p - mario_x for p in pipes if p + 32 > mario_x]
     pipe = min(max(ahead[0], 0.0), MAX_DX) if ahead else MAX_DX
-    return {"mario_x": mario_x, "goomba_dx": goomba, "goomba_near": float(goomba <= NEAR_DX),
-            "pipe_dx": float(pipe)}
+    return {"mario_x": mario_x, "goomba_dx": goomba, "goomba_near": float(goomba <= NEAR_DX), "pipe_dx": float(pipe)}
 
 
 class ScriptedWalker:
-
     def __init__(self, seed: int = 0, jump_prob: float = 0.2, right: int = 1, jump: int = 2):
         self.rng = np.random.default_rng(seed)
         self.jump_prob, self.right, self.jump = jump_prob, right, jump
@@ -52,16 +49,37 @@ class ScriptedWalker:
 
 
 @torch.no_grad()
-def collect_probe_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir, episodes: int = 30,
-                          size=(32, 32), seed: int = 0, jump_prob: float = 0.2,
-                          right: int = 1, jump: int = 2,
-                          layers: dict[str, np.ndarray] | None = None) -> dict[str, np.ndarray]:
+def collect_probe_dataset(
+    runner: MarioRunner,
+    reservoir: ConnectomeReservoir,
+    episodes: int = 30,
+    size=(32, 32),
+    seed: int = 0,
+    jump_prob: float = 0.2,
+    right: int = 1,
+    jump: int = 2,
+    layers: dict[str, np.ndarray] | None = None,
+) -> dict[str, np.ndarray]:
     walker = ScriptedWalker(seed, jump_prob, right, jump)
     real, clock = VisualInput("real", size, seed), VisualInput("clock", size, seed)
-    layer_idx = {name: torch.as_tensor(np.asarray(idx), dtype=torch.long, device=reservoir.device)
-                 for name, idx in (layers or {}).items()}
-    cols: dict[str, list] = {k: [] for k in ("motor_real", "motor_clock", "visual_code", "step", "episode",
-                                             "mario_x", "goomba_dx", "goomba_near", "pipe_dx")}
+    layer_idx = {
+        name: torch.as_tensor(np.asarray(idx), dtype=torch.long, device=reservoir.device)
+        for name, idx in (layers or {}).items()
+    }
+    cols: dict[str, list] = {
+        k: []
+        for k in (
+            "motor_real",
+            "motor_clock",
+            "visual_code",
+            "step",
+            "episode",
+            "mario_x",
+            "goomba_dx",
+            "goomba_near",
+            "pipe_dx",
+        )
+    }
     for name in layer_idx:
         cols[f"layer:{name}:real"], cols[f"layer:{name}:clock"] = [], []
     for ep in range(episodes):
@@ -71,8 +89,7 @@ def collect_probe_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir, e
         while not done:
             code_r, prev = real(obs, prev, runner.steps)
             code_c, _ = clock(obs, None, runner.steps)
-            feats, state = reservoir.step(torch.as_tensor(np.stack([code_r, code_c]), device=reservoir.device),
-                                          state)
+            feats, state = reservoir.step(torch.as_tensor(np.stack([code_r, code_c]), device=reservoir.device), state)
             feats = feats.float().cpu().numpy()
             labels = smb_labels(runner.env)
             cols["motor_real"].append(feats[0])
@@ -87,8 +104,7 @@ def collect_probe_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir, e
             for k, v in labels.items():
                 cols[k].append(v)
             obs, _, done, _ = runner.step(walker.act())
-    return {k: np.asarray(v, dtype=np.float32 if k not in ("step", "episode") else np.int64)
-            for k, v in cols.items()}
+    return {k: np.asarray(v, dtype=np.float32 if k not in ("step", "episode") else np.int64) for k, v in cols.items()}
 
 
 def time_features(steps: np.ndarray, bin_size: int = 10) -> np.ndarray:
@@ -107,8 +123,14 @@ def _auc(scores: np.ndarray, labels: np.ndarray) -> float:
     return float((ranks[pos].sum() - pos.sum() * (pos.sum() + 1) / 2) / (pos.sum() * neg.sum()))
 
 
-def ridge_cv(X: np.ndarray, y: np.ndarray, groups: np.ndarray, binary: bool = False,
-             lambdas: Sequence[float] = (1e-2, 1e-1, 1, 10, 100, 1000), folds: int = 5) -> dict[str, float]:
+def ridge_cv(
+    X: np.ndarray,
+    y: np.ndarray,
+    groups: np.ndarray,
+    binary: bool = False,
+    lambdas: Sequence[float] = (1e-2, 1e-1, 1, 10, 100, 1000),
+    folds: int = 5,
+) -> dict[str, float]:
     X = np.asarray(X, np.float64)
     y = np.asarray(y, np.float64)
     uniq = np.unique(groups)
@@ -162,10 +184,14 @@ def run_probe(data: dict[str, np.ndarray], targets: dict[str, bool] | None = Non
         if mask.sum() < 20 or len(np.unique(data["episode"][mask])) < 2:
             table[target] = {name: {"score": float("nan"), "n": int(mask.sum())} for name in features}
             continue
-        table[target] = {name: ridge_cv(X[mask], y[mask], data["episode"][mask], binary)
-                         for name, X in features.items()}
-    gains = {t: round(r["motor_real"]["score"] - r["motor_clock"]["score"], 4)
-             for t, r in table.items() if np.isfinite(r["motor_real"]["score"])}
+        table[target] = {
+            name: ridge_cv(X[mask], y[mask], data["episode"][mask], binary) for name, X in features.items()
+        }
+    gains = {
+        t: round(r["motor_real"]["score"] - r["motor_clock"]["score"], 4)
+        for t, r in table.items()
+        if np.isfinite(r["motor_real"]["score"])
+    }
     return {
         "samples": len(data["step"]),
         "episodes": len(np.unique(data["episode"])),
@@ -187,10 +213,10 @@ def plot_probe(result: dict, path) -> None:
     width = 0.8 / len(names)
     for j, name in enumerate(names):
         vals = [result["scores"][t].get(name, np.nan) for t in targets]
-        ax.bar(np.arange(len(targets)) + (j - (len(names) - 1) / 2) * width, vals, width,
-               label=name, color=colors[name])
-    ax.set_xticks(np.arange(len(targets)),
-                  [f"{t}\n({'AUC' if TARGETS.get(t) else 'R²'})" for t in targets])
+        ax.bar(
+            np.arange(len(targets)) + (j - (len(names) - 1) / 2) * width, vals, width, label=name, color=colors[name]
+        )
+    ax.set_xticks(np.arange(len(targets)), [f"{t}\n({'AUC' if TARGETS.get(t) else 'R²'})" for t in targets])
     ax.axhline(0.5, color="gray", lw=0.6, ls=":")
     ax.set_ylim(min(0.0, ax.get_ylim()[0]), 1.0)
     ax.set_title("What can a linear readout decode? (cross-validated by episode)")
@@ -204,8 +230,9 @@ def plot_probe(result: dict, path) -> None:
 VISUAL_PATHWAY = ("ol_sensory", "ol_intrinsic", "visual_projection", "cb_intrinsic", "descending_neuron")
 
 
-def layer_indices(graph, names: Sequence[str] = VISUAL_PATHWAY, max_per_layer: int = 2000,
-                  seed: int = 0) -> dict[str, np.ndarray]:
+def layer_indices(
+    graph, names: Sequence[str] = VISUAL_PATHWAY, max_per_layer: int = 2000, seed: int = 0
+) -> dict[str, np.ndarray]:
     rng = np.random.default_rng(seed)
     out = {}
     for name in names:
@@ -218,8 +245,9 @@ def layer_indices(graph, names: Sequence[str] = VISUAL_PATHWAY, max_per_layer: i
     return out
 
 
-def run_layer_probe(data: dict[str, np.ndarray], targets: dict[str, bool] | None = None,
-                    layer_sizes: dict[str, int] | None = None) -> dict:
+def run_layer_probe(
+    data: dict[str, np.ndarray], targets: dict[str, bool] | None = None, layer_sizes: dict[str, int] | None = None
+) -> dict:
     targets = targets or {"goomba_dx": False, "goomba_near": True}
     names = [k.split(":")[1] for k in data if k.startswith("layer:") and k.endswith(":real")]
     rows = []
@@ -269,9 +297,9 @@ def plot_layer_probe(result: dict, path, ceiling: dict[str, float] | None = None
     plt.close(fig)
 
 
-
-def sweep_configs(gains: Sequence[float] = (0.5, 0.9, 1.2, 1.6),
-                  input_gains: Sequence[float] = (1.0, 4.0)) -> list[tuple[float, float]]:
+def sweep_configs(
+    gains: Sequence[float] = (0.5, 0.9, 1.2, 1.6), input_gains: Sequence[float] = (1.0, 4.0)
+) -> list[tuple[float, float]]:
     return [(float(g), float(ig)) for ig in input_gains for g in gains]
 
 
@@ -280,10 +308,19 @@ def config_name(config: tuple[float, float]) -> str:
 
 
 @torch.no_grad()
-def collect_sweep_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir,
-                          configs: Sequence[tuple[float, float]], layers: dict[str, np.ndarray],
-                          episodes: int = 30, size=(32, 32), seed: int = 0, jump_prob: float = 0.2,
-                          right: int = 1, jump: int = 2, saturation: float = 0.9) -> dict:
+def collect_sweep_dataset(
+    runner: MarioRunner,
+    reservoir: ConnectomeReservoir,
+    configs: Sequence[tuple[float, float]],
+    layers: dict[str, np.ndarray],
+    episodes: int = 30,
+    size=(32, 32),
+    seed: int = 0,
+    jump_prob: float = 0.2,
+    right: int = 1,
+    jump: int = 2,
+    saturation: float = 0.9,
+) -> dict:
     walker = ScriptedWalker(seed, jump_prob, right, jump)
     real, clock = VisualInput("real", size, seed), VisualInput("clock", size, seed)
     dev = reservoir.device
@@ -328,9 +365,13 @@ def collect_sweep_dataset(runner: MarioRunner, reservoir: ConnectomeReservoir,
         reservoir.gain, reservoir.input_gain = saved
     data = {k: np.asarray(v, dtype=np.int64 if k in ("step", "episode") else np.float32) for k, v in cols.items()}
     data["configs"] = [tuple(c) for c in configs]
-    data["regime"] = {name: {"mean_abs": (abs_sum[name] / max(steps, 1)).cpu().numpy()[0::2],
-                             "saturated": (sat_sum[name] / max(steps, 1)).cpu().numpy()[0::2]}
-                      for name in layer_idx}
+    data["regime"] = {
+        name: {
+            "mean_abs": (abs_sum[name] / max(steps, 1)).cpu().numpy()[0::2],
+            "saturated": (sat_sum[name] / max(steps, 1)).cpu().numpy()[0::2],
+        }
+        for name in layer_idx
+    }
     return data
 
 
@@ -344,20 +385,33 @@ def run_sweep_probe(data: dict, target: str = "goomba_dx", binary: bool = False)
         for j, name in enumerate(names):
             real = ridge_cv(data[f"cfg{k}:layer:{name}:real"][mask], y[mask], groups, binary)["score"]
             clock = ridge_cv(data[f"cfg{k}:layer:{name}:clock"][mask], y[mask], groups, binary)["score"]
-            rows.append({"config": config_name(config), "gain": config[0], "input_gain": config[1],
-                         "layer": name, "real": round(real, 4), "clock": round(clock, 4),
-                         "signal": round(real - clock, 4),
-                         "mean_abs_activity": round(float(data["regime"][name]["mean_abs"][k]), 4),
-                         "saturated_fraction": round(float(data["regime"][name]["saturated"][k]), 4)})
+            rows.append(
+                {
+                    "config": config_name(config),
+                    "gain": config[0],
+                    "input_gain": config[1],
+                    "layer": name,
+                    "real": round(real, 4),
+                    "clock": round(clock, 4),
+                    "signal": round(real - clock, 4),
+                    "mean_abs_activity": round(float(data["regime"][name]["mean_abs"][k]), 4),
+                    "saturated_fraction": round(float(data["regime"][name]["saturated"][k]), 4),
+                }
+            )
     deepest = {}
     for config in {r["config"] for r in rows}:
         mine = [r for r in rows if r["config"] == config]
         past = [r["layer"] for r in mine if r["signal"] > 0.05]
         deepest[config] = past[-1] if past else None
-    return {"target": target, "metric": "auc" if binary else "r2", "layers": names, "rows": rows,
-            "deepest_layer_with_signal": deepest,
-            "signal_threshold": 0.05,
-            "samples": int(mask.sum())}
+    return {
+        "target": target,
+        "metric": "auc" if binary else "r2",
+        "layers": names,
+        "rows": rows,
+        "deepest_layer_with_signal": deepest,
+        "signal_threshold": 0.05,
+        "samples": int(mask.sum()),
+    }
 
 
 def plot_sweep_probe(result: dict, path) -> None:

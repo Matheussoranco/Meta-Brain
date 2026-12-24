@@ -41,7 +41,8 @@ No download needed - query directly from Python:
 
 ```python
 from neuprint import Client
-client = Client('https://neuprint.janelia.org', dataset='male-cns:v1.0', token=YOUR_TOKEN)
+
+client = Client("https://neuprint.janelia.org", dataset="male-cns:v1.0", token=YOUR_TOKEN)
 ```
 
 Get token from: https://neuprint.janelia.org → Account → Token

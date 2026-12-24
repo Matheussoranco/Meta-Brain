@@ -70,15 +70,31 @@ def fetch_data(data_dir, persistent_dir=None, log=print):
 
 def runtime_info(device):
     import importlib.metadata
-    return {"python": platform.python_version(), "torch": str(torch.__version__),
-            "device": str(device), "gpu": torch.cuda.get_device_name(device) if device.type == "cuda" else None,
-            "gpu_gib": torch.cuda.get_device_properties(device).total_memory / 2**30 if device.type == "cuda" else None,
-            "packages": {p: importlib.metadata.version(p) for p in
-                         ("numpy", "pyarrow", "gymnasium", "gym-super-mario-bros", "nes-py")}}
+
+    return {
+        "python": platform.python_version(),
+        "torch": str(torch.__version__),
+        "device": str(device),
+        "gpu": torch.cuda.get_device_name(device) if device.type == "cuda" else None,
+        "gpu_gib": torch.cuda.get_device_properties(device).total_memory / 2**30 if device.type == "cuda" else None,
+        "packages": {
+            p: importlib.metadata.version(p)
+            for p in ("numpy", "pyarrow", "gymnasium", "gym-super-mario-bros", "nes-py")
+        },
+    }
 
 
-def prepare_brain(data_dir, cache_dir, out_dir, cfg, device="cuda", min_neurons=100_000,
-                  min_edges=5_000_000, auto_memory=True, log=print):
+def prepare_brain(
+    data_dir,
+    cache_dir,
+    out_dir,
+    cfg,
+    device="cuda",
+    min_neurons=100_000,
+    min_edges=5_000_000,
+    auto_memory=True,
+    log=print,
+):
     device = torch.device(device)
     if device.type == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("Select a GPU runtime in Colab, then run all cells again")
@@ -98,8 +114,14 @@ def prepare_brain(data_dir, cache_dir, out_dir, cfg, device="cuda", min_neurons=
     if not len(visual):
         raise ValueError("No optic sensory cells found; refusing to inject images into nonvisual senses")
     graph_id = graph_fingerprint(graph)
-    info = {"neurons": graph.n, "edges": graph.e, "visual_sensory": len(visual), "motor": len(motor),
-            "graph_id": graph_id, "load_report": asdict(graph.report)}
+    info = {
+        "neurons": graph.n,
+        "edges": graph.e,
+        "visual_sensory": len(visual),
+        "motor": len(motor),
+        "graph_id": graph_id,
+        "load_report": asdict(graph.report),
+    }
     log(graph.report.summary())
     latest = Path(out_dir) / "latest.pt"
     if latest.exists():
@@ -128,7 +150,9 @@ def prepare_brain(data_dir, cache_dir, out_dir, cfg, device="cuda", min_neurons=
             gc.collect()
             torch.cuda.empty_cache()
             if not auto_memory or (cfg.n_envs == 1 and cfg.bptt <= 4):
-                raise RuntimeError("Full graph/BPTT does not fit this GPU. Use more VRAM, or a new run with smaller batch/BPTT") from None
+                raise RuntimeError(
+                    "Full graph/BPTT does not fit this GPU. Use more VRAM, or a new run with smaller batch/BPTT"
+                ) from None
             if cfg.n_envs > 1:
                 cfg.n_envs = max(1, cfg.n_envs // 2)
             else:
@@ -139,10 +163,21 @@ def prepare_brain(data_dir, cache_dir, out_dir, cfg, device="cuda", min_neurons=
     return model, cfg, info
 
 
-def launch(data_dir, cache_dir, out_dir, cfg=None, device="cuda", min_neurons=100_000,
-           min_edges=5_000_000, auto_memory=True, log=print):
+def launch(
+    data_dir,
+    cache_dir,
+    out_dir,
+    cfg=None,
+    device="cuda",
+    min_neurons=100_000,
+    min_edges=5_000_000,
+    auto_memory=True,
+    log=print,
+):
     cfg = cfg or FullBrainConfig()
-    model, cfg, info = prepare_brain(data_dir, cache_dir, out_dir, cfg, device, min_neurons, min_edges, auto_memory, log)
+    model, cfg, info = prepare_brain(
+        data_dir, cache_dir, out_dir, cfg, device, min_neurons, min_edges, auto_memory, log
+    )
     try:
         results = run_full_brain(model, lambda: make_mario_env()[0], cfg, out_dir, info["graph_id"], log=log)
         results["graph"] = info

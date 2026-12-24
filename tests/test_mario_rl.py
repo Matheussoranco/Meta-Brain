@@ -1,4 +1,3 @@
-
 import shutil
 import subprocess
 
@@ -46,7 +45,7 @@ class FakeMario:
         self.t += 1
         dx = 1 if action == 1 and self.x < self.wall else 0
         self.x += dx
-        done = (self.die_at is not None and self.t >= self.die_at)
+        done = self.die_at is not None and self.t >= self.die_at
         flag = self.flag_at is not None and self.x >= self.flag_at
         info = {"x_pos": self.x, "flag_get": flag}
         return self._obs(), float(dx), bool(done or flag), info
@@ -60,8 +59,15 @@ def small_graph(n=300, e=3000, seed=0):
 
 def small_reservoir(micro_steps=2, seed=0):
     s, w = small_graph(seed=seed)
-    return ConnectomeReservoir(s, w, sensory=np.arange(0, 60), motor=np.arange(240, 300),
-                               input_dim=code_dim((8, 8)), micro_steps=micro_steps, seed=seed)
+    return ConnectomeReservoir(
+        s,
+        w,
+        sensory=np.arange(0, 60),
+        motor=np.arange(240, 300),
+        input_dim=code_dim((8, 8)),
+        micro_steps=micro_steps,
+        seed=seed,
+    )
 
 
 def test_runner_frame_skip_records_and_sums_reward():
@@ -126,8 +132,7 @@ def test_reservoir_responds_to_input_and_keeps_shapes():
 def test_ppo_learns_to_move_right():
     torch.manual_seed(0)
     res = small_reservoir()
-    runners = [MarioRunner(FakeMario(wall=10_000, die_at=200), frame_skip=2, noop_max=3, seed=i)
-               for i in range(4)]
+    runners = [MarioRunner(FakeMario(wall=10_000, die_at=200), frame_skip=2, noop_max=3, seed=i) for i in range(4)]
     rollout = BatchedRollout(runners, res, size=(8, 8))
     policy = ReadoutPolicy(res.n_motor, 3, seed=0)
     diag = warmup_normalization(rollout, policy, steps=8, n_actions=3)
@@ -157,8 +162,7 @@ def test_readout_policy_clamps_standardized_outliers():
 def test_ppo_learns_to_move_right_across_seeds(seed):
     torch.manual_seed(seed)
     res = small_reservoir(seed=seed)
-    runners = [MarioRunner(FakeMario(wall=10_000, die_at=200), frame_skip=2, noop_max=3, seed=i)
-               for i in range(4)]
+    runners = [MarioRunner(FakeMario(wall=10_000, die_at=200), frame_skip=2, noop_max=3, seed=i) for i in range(4)]
     rollout = BatchedRollout(runners, res, size=(8, 8))
     policy = ReadoutPolicy(res.n_motor, 3, seed=seed)
     warmup_normalization(rollout, policy, steps=8, n_actions=3)
@@ -190,9 +194,22 @@ def test_video_is_h264_yuv420p(tmp_path):
     assert save_video(frames, path, fps=60, scale=2) == "h264"
     probe = shutil.which("ffprobe")
     if probe:
-        out = subprocess.run([probe, "-v", "error", "-select_streams", "v:0", "-show_entries",
-                              "stream=codec_name,pix_fmt,width,height", "-of", "csv=p=0", str(path)],
-                             capture_output=True, text=True).stdout.strip()
+        out = subprocess.run(
+            [
+                probe,
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=codec_name,pix_fmt,width,height",
+                "-of",
+                "csv=p=0",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
         assert out == "h264,512,480,yuv420p"
 
 
@@ -241,14 +258,32 @@ def test_vision_controls_compare(tmp_path):
     from meta_brain.mario_rl import MarioSettings, compare_vision_conditions, run_experiment
 
     structure, weights = small_graph()
-    base = MarioSettings(n_envs=2, frame_skip=2, micro_steps=1, size=(8, 8), noop_max=3,
-                         stuck_steps=20, max_steps=40, eval_episodes=2, seed=0)
+    base = MarioSettings(
+        n_envs=2,
+        frame_skip=2,
+        micro_steps=1,
+        size=(8, 8),
+        noop_max=3,
+        stuck_steps=20,
+        max_steps=40,
+        eval_episodes=2,
+        seed=0,
+    )
     results = {}
     for cond in ("real", "zero", "clock"):
-        results[cond] = run_experiment(structure, weights, np.arange(0, 60), np.arange(240, 300),
-                                       lambda: FakeMario(die_at=60), tmp_path / cond,
-                                       replace(base, vision=cond), PPOConfig(updates=2, rollout=16, warmup_steps=4),
-                                       n_actions=3, log=None, prefix="t")
+        results[cond] = run_experiment(
+            structure,
+            weights,
+            np.arange(0, 60),
+            np.arange(240, 300),
+            lambda: FakeMario(die_at=60),
+            tmp_path / cond,
+            replace(base, vision=cond),
+            PPOConfig(updates=2, rollout=16, warmup_steps=4),
+            n_actions=3,
+            log=None,
+            prefix="t",
+        )
         assert results[cond]["vision"] == cond
         assert len(results[cond]["post_eval_sampled"]["episodes"]) == 2
     assert results["zero"]["motor_readout_diagnostics"]["responsive_fraction"] == 0.0
@@ -286,14 +321,41 @@ def test_run_experiment_writes_all_artifacts(tmp_path):
     from meta_brain.mario_rl import MarioSettings, run_experiment
 
     structure, weights = small_graph()
-    settings = MarioSettings(n_envs=2, frame_skip=2, micro_steps=1, size=(8, 8), noop_max=3,
-                             stuck_steps=20, max_steps=40, eval_episodes=2, seed=0)
-    results = run_experiment(structure, weights, np.arange(0, 60), np.arange(240, 300),
-                             lambda: FakeMario(die_at=60), tmp_path, settings,
-                             PPOConfig(updates=3, rollout=16, warmup_steps=4), {"neurons": 300},
-                             n_actions=3, log=None, prefix="t")
-    for suffix in ("pre.mp4", "post.mp4", "post_sampled.mp4", "curves.png", "training.csv", "episodes.csv", "readout.pt",
-                   "results.json"):
+    settings = MarioSettings(
+        n_envs=2,
+        frame_skip=2,
+        micro_steps=1,
+        size=(8, 8),
+        noop_max=3,
+        stuck_steps=20,
+        max_steps=40,
+        eval_episodes=2,
+        seed=0,
+    )
+    results = run_experiment(
+        structure,
+        weights,
+        np.arange(0, 60),
+        np.arange(240, 300),
+        lambda: FakeMario(die_at=60),
+        tmp_path,
+        settings,
+        PPOConfig(updates=3, rollout=16, warmup_steps=4),
+        {"neurons": 300},
+        n_actions=3,
+        log=None,
+        prefix="t",
+    )
+    for suffix in (
+        "pre.mp4",
+        "post.mp4",
+        "post_sampled.mp4",
+        "curves.png",
+        "training.csv",
+        "episodes.csv",
+        "readout.pt",
+        "results.json",
+    ):
         assert (tmp_path / f"t_{suffix}").stat().st_size > 0
     assert results["training"]["agent_steps"] == 3 * 16 * 2
     assert results["claim_status"] == "RUN_COMPLETED_BUT_SUCCESS_NOT_DEMONSTRATED"
